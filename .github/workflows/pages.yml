@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '23 7 * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,12 +29,13 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Generate repository commit feed
+      - name: Generate account-wide contribution feed
         env:
           GITHUB_USERNAME: simoouahbiGHALINOA
           CONTRIBUTION_SITE: simoouahbighalinoa
           CONTRIBUTION_REPOSITORY: simoouahbiGHALINOA/simoouahbiGHALINOA.github.io
           CONTRIBUTION_BRANCH: main
+          GITHUB_PAT: ${{ secrets.GITHUB_PAT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/update-github-contribution-feed.mjs
       - name: Build site
