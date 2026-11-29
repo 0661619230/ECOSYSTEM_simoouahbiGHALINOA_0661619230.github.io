@@ -279,10 +279,11 @@ npm run security:semgrep     # Semgrep scan
 <div align="center">
 
 <a href="https://github.com/simoouahbiGHALINOA">
-  <img src="public/assets/github-contribution-stats.svg" width="760" alt="Live GitHub contribution activity for simoouahbiGHALINOA" />
+  <img src="public/assets/github-contribution-stats.svg" width="760" alt="Daily GitHub contribution activity for simoouahbiGHALINOA" />
 </a>
 
 </div>
+The chart is generated from GitHub's contribution calendar and refreshed daily.
 
 ---
 

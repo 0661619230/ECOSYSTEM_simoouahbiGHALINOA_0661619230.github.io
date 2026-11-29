@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+
 const username = process.env.GITHUB_USERNAME || 'simoouahbiGHALINOA';
 const outputPath = process.env.GITHUB_OUTPUT_PATH
   ? new URL(process.env.GITHUB_OUTPUT_PATH, import.meta.url)
@@ -146,9 +148,16 @@ for (const day of days) {
     run = 0;
   }
 }
+const today = now.toISOString().slice(0, 10);
+const todayContributionCount =
+  days.find((day) => day.date === today)?.contributionCount ?? 0;
+const streakEndDate = new Date(`${today}T00:00:00Z`);
+if (todayContributionCount === 0) streakEndDate.setUTCDate(streakEndDate.getUTCDate() - 1);
+const streakEnd = streakEndDate.toISOString().slice(0, 10);
 for (let index = days.length - 1; index >= 0; index -= 1) {
+  if (days[index].date > streakEnd) continue;
   if (days[index].contributionCount > 0) currentStreak += 1;
-  else if (currentStreak > 0) break;
+  else break;
 }
 
 const monthPositions = new Map();
@@ -268,4 +277,5 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" v
 </svg>
 `;
 
-await import('node:fs/promises').then(({ writeFile }) => writeFile(outputPath, svg));
+await mkdir(new URL('.', outputPath), { recursive: true });
+await writeFile(outputPath, svg);
