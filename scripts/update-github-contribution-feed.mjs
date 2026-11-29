@@ -41,9 +41,21 @@ const dates = Array.from({ length: 7 }, (_, index) => {
 });
 const from = `${dates[0]}T00:00:00Z`;
 const contributionCounts = new Map(dates.map((date) => [date, 0]));
-const token = process.env.GITHUB_PAT?.trim() || process.env.GITHUB_TOKEN?.trim();
+let token = process.env.GITHUB_PAT?.trim() || process.env.GITHUB_TOKEN?.trim();
 if (!token) {
-  throw new Error('Set GITHUB_PAT or GITHUB_TOKEN to read the GitHub contribution calendar.');
+  try {
+    token = execFileSync('gh', ['auth', 'token'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    throw new Error(
+      'Set GITHUB_PAT or GITHUB_TOKEN, or authenticate GitHub CLI with `gh auth login`.',
+    );
+  }
+}
+if (!token) {
+  throw new Error('GitHub CLI returned no token; authenticate with `gh auth login`.');
 }
 
 const query = `

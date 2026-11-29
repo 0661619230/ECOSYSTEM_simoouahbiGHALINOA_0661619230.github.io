@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "predev": "npm run generate:language-metrics",
+    "predev": "npm run generate:language-metrics && npm run generate:github-contributions",
     "prebuild": "npm run generate:language-metrics",
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -14,7 +14,8 @@
     "api:build": "npm --prefix api run build",
     "api:start": "npm --prefix api start",
     "deploy:music": "npx --yes wrangler@4.168.0 deploy",
-    "generate:language-metrics": "node scripts/generate-language-metrics.mjs"
+    "generate:language-metrics": "node scripts/generate-language-metrics.mjs",
+    "generate:github-contributions": "node scripts/update-github-contribution-feed.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",
