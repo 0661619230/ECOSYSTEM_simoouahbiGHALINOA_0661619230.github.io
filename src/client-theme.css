@@ -257,7 +257,7 @@
   .header-nav { display: none; }
   .header-side { gap: 0.25rem; }
   .header-side-right { gap: 0.2rem; }
-  .github-link { display: none; }
+  .header-side-right > .github-link { display: none; }
   .right-toggle { display: inline-flex; }
   .brand-label { font-size: 0.6rem; letter-spacing: 0; }
   .page-main { padding: 0 1rem 1rem; }
@@ -294,6 +294,14 @@
   .volume-control { gap: 0.15rem; }
   .volume-control input { width: 2.5rem; }
 }
+
+.header-side > .repositories-link, .header-side > .ecosystem-source-link { padding: 0.18rem 0.42rem; border: 1px solid var(--accent-border); border-radius: 0.65rem; background: var(--accent-soft); }
+.repositories-link .repository-label, .ecosystem-source-link .ecosystem-label { padding: 0.08rem 0.3rem; border-radius: 0.35rem; background: var(--bg-raised); color: var(--text); }
+.brand-mode-icon { display: inline-block; flex: 0 0 auto; width: 1.15rem; height: 1.15rem; object-fit: contain; vertical-align: middle; }
+.brand-logo-light { display: none; }
+:root[data-theme='light'] .brand-logo-dark { display: none; }
+:root[data-theme='light'] .brand-logo-light { display: inline-block; }
+.header-link .header-logo-icon { width: 16px; height: 16px; }
 
 @media (max-width: 380px) {
   .now-playing { flex: 0 0 2rem; }

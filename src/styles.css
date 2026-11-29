@@ -389,7 +389,7 @@ a { color: inherit; }
   .header-nav { display: none; }
   .header-side { gap: 0.25rem; }
   .header-side-right { gap: 0.2rem; }
-  .github-link { display: none; }
+  .header-side-right > .github-link { display: none; }
   .brand-label { font-size: 0.68rem; }
   .right-toggle { display: none; }
   .page-main { padding: 0 1rem 1rem; }
