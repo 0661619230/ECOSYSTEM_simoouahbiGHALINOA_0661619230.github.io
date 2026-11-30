@@ -40,6 +40,7 @@ This is a root-level GitHub Pages site for `simoouahbiGHALINOA.github.io`.
 | Home | <https://simoouahbiGHALINOA.github.io/> |
 | About | <https://simoouahbiGHALINOA.github.io/about.html> |
 | Work timeline | <https://simoouahbiGHALINOA.github.io/timeline.html> |
+| Stories | <https://simoouahbiGHALINOA.github.io/blog.html> |
 | Protected users | <https://simoouahbiGHALINOA.github.io/protectedUSERS_root_path_secure/> |
 
 Static files are stored in `public/` and are served from the site root. For example, `public/assets/readme-3d-banner.png` is available at `/assets/readme-3d-banner.png`. GitHub profile links open the profile; visitors must click **Follow** on GitHub themselves while signed in. The dedicated Follow buttons also update an aggregate click counter; it does not detect or claim that a visitor followed.
@@ -159,14 +160,14 @@ The starter kit keeps one runnable example per language in a separate folder. Ea
 <!-- language-metrics:start -->
 | Language | Equal starter share | Measured source share | Files | File types | Starter |
 |----------|---------------------|-----------------------|-------|------------|---------|
-| 🦀 Rust | 12.5% | 1.1% | 1 | `.rs` | [Open](./starters/rust/README.md) |
-| 🐹 Go | 12.5% | 1.0% | 2 | `.go` | [Open](./starters/go/README.md) |
-| 🐍 Python | 12.5% | 2.3% | 4 | `.py` | [Open](./starters/python/README.md) |
-| 🔷 TypeScript | 12.5% | 55.6% | 24 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
-| ⚡ JavaScript | 12.5% | 13.7% | 6 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
+| 🦀 Rust | 12.5% | 1.0% | 1 | `.rs` | [Open](./starters/rust/README.md) |
+| 🐹 Go | 12.5% | 0.9% | 2 | `.go` | [Open](./starters/go/README.md) |
+| 🐍 Python | 12.5% | 2.1% | 4 | `.py` | [Open](./starters/python/README.md) |
+| 🔷 TypeScript | 12.5% | 54.9% | 27 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
+| ⚡ JavaScript | 12.5% | 12.3% | 6 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
 | 🗃️ SQL | 12.5% | 0.8% | 5 | `.sql` | [Open](./starters/sql/README.md) |
-| 🎨 CSS | 12.5% | 24.7% | 4 | `.css` | [Open](./starters/css/README.md) |
-| 🌐 HTML | 12.5% | 0.8% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
+| 🎨 CSS | 12.5% | 27.3% | 5 | `.css` | [Open](./starters/css/README.md) |
+| 🌐 HTML | 12.5% | 0.7% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
 <!-- language-metrics:end -->
 
 Language metrics are generated with `npm run generate:language-metrics` before development and production builds. See the live cards on the [home page](https://simoouahbiGHALINOA.github.io/#languages). All first-party starter code uses the repository's MIT license; the SPDX headers and root [LICENSE](./LICENSE) are the source of truth.
