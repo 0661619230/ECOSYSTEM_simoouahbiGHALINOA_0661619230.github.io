@@ -4,9 +4,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
+const [repositoryOwner, repositoryName] = (process.env.GITHUB_REPOSITORY ?? '').split('/');
+const isUserSite = repositoryName?.toLowerCase() === `${repositoryOwner}.github.io`.toLowerCase();
+const base = process.env.GITHUB_ACTIONS === 'true' && repositoryName && !isUserSite
+  ? `/${repositoryName}/`
+  : '/';
 
 export default defineConfig({
-  base: '/',
+  base,
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 700,

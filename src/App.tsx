@@ -29,19 +29,20 @@ import GitHubFollowButton from './components/GitHubFollowButton';
 import TimelineVideo from './components/TimelineVideo';
 import TimelinePage from './TimelinePage';
 import ProtectedUsersPage from './protectedUSERS_root_path_secure/ProtectedUsersPage';
+import { sitePath } from './lib/sitePath';
 
 const ThreeBackground = lazy(() => import('./components/ThreeBackground'));
 
 const PROFILE_URL = 'https://github.com/simoouahbiGHALINOA';
 const REPOSITORIES_URL = 'https://github.com/simoouahbiGHALINOA?tab=repositories';
-const PROTECTED_USERS_URL = '/protectedUSERS_root_path_secure/';
+const PROTECTED_USERS_URL = sitePath('protectedUSERS_root_path_secure/');
 const SOURCE_URL = 'https://github.com/simoouahbiGHALINOA/HYPERSCALE-ecosystem';
 
 function ThemeModeIcon({ className = '' }: { className?: string }) {
   return (
     <>
-      <img className={`brand-mode-icon brand-logo-dark ${className}`} src="/icons/LOGOO-outline-avatar-white.png" alt="" aria-hidden="true" />
-      <img className={`brand-mode-icon brand-logo-light ${className}`} src="/icons/LOGOO-outline-avatar-black.png" alt="" aria-hidden="true" />
+      <img className={`brand-mode-icon brand-logo-dark ${className}`} src={sitePath('icons/LOGOO-outline-avatar-white.png')} alt="" aria-hidden="true" />
+      <img className={`brand-mode-icon brand-logo-light ${className}`} src={sitePath('icons/LOGOO-outline-avatar-black.png')} alt="" aria-hidden="true" />
     </>
   );
 }
@@ -65,12 +66,12 @@ function EcoHeader({
         </button>
         <a className="header-link github-link repositories-link" href={REPOSITORIES_URL} target="_blank" rel="noreferrer" aria-label="View repositories for simoouahbiGHALINOA"><ThemeModeIcon className="header-logo-icon" /><span className="repository-label">simoouahbiGHALINOA</span></a>
         <nav className="header-nav" aria-label="Main navigation">
-          <a href="/">Home</a>
-          <a href="/blog.html">Stories</a>
-          <a href="/about.html">About</a>
-          <a href="/timeline.html">Timeline</a>
-          <a href="/#languages">Languages</a>
-          <a href="/#listen">Listen</a>
+          <a href={sitePath('')}>Home</a>
+          <a href={sitePath('blog.html')}>Stories</a>
+          <a href={sitePath('about.html')}>About</a>
+          <a href={sitePath('timeline.html')}>Timeline</a>
+          <a href={`${sitePath('')}#languages`}>Languages</a>
+          <a href={`${sitePath('')}#listen`}>Listen</a>
         </nav>
       </div>
       <div className="header-side header-side-right">
@@ -93,11 +94,11 @@ function EcoLeftSidebar({ open, onClose }: { open: boolean; onClose: () => void 
         <div className="sidebar-content">
           <div className="sidebar-section-label">Navigation</div>
           <nav className="sidebar-nav" aria-label="ECO pages">
-            <a href="/" className="sidebar-link"><House size={18} /><span>Home</span><ChevronRight size={15} /></a>
-            <a href="/about.html" className="sidebar-link"><Info size={18} /><span>About</span></a>
-            <a href="/timeline.html" className="sidebar-link"><Clock3 size={18} /><span>Work timeline</span></a>
-            <a href="/#languages" className="sidebar-link"><Code2 size={18} /><span>Languages &amp; starters</span></a>
-            <a href="/#listen" className="sidebar-link"><ListMusic size={18} /><span>Music library</span></a>
+            <a href={sitePath('')} className="sidebar-link"><House size={18} /><span>Home</span><ChevronRight size={15} /></a>
+            <a href={sitePath('about.html')} className="sidebar-link"><Info size={18} /><span>About</span></a>
+            <a href={sitePath('timeline.html')} className="sidebar-link"><Clock3 size={18} /><span>Work timeline</span></a>
+            <a href={`${sitePath('')}#languages`} className="sidebar-link"><Code2 size={18} /><span>Languages &amp; starters</span></a>
+            <a href={`${sitePath('')}#listen`} className="sidebar-link"><ListMusic size={18} /><span>Music library</span></a>
             <div className="sidebar-divider" />
             <a href={SOURCE_URL} className="sidebar-link" target="_blank" rel="noreferrer"><ArrowUpRight size={18} /><span>ECOS-SYS source</span></a>
             <a href={PROFILE_URL} className="sidebar-link" target="_blank" rel="noreferrer"><Github size={18} /><span>GitHub profile</span></a>
@@ -141,7 +142,7 @@ function EcoRightSidebar({
           </section>
           <section className="settings-section">
             <h3>Your music</h3>
-            <a className="setting-action" href="/#listen"><AudioLines size={17} /><span>Open your music library</span><ChevronRight size={15} /></a>
+            <a className="setting-action" href={`${sitePath('')}#listen`}><AudioLines size={17} /><span>Open your music library</span><ChevronRight size={15} /></a>
             <p className="settings-note">Private tracks and saved links stay in this browser on this device. They are never uploaded by this site.</p>
           </section>
           <section className="settings-section">
@@ -165,7 +166,7 @@ function HomePage() {
           <h1>Hi, I’m <span>simoouahbiGHALINOA.</span><br />I build <span className="gradient-text">ECOSYSTEM</span></h1>
           <p className="hero-subtitle">A personal home for my work, my ecosystem, and the music I enjoy. Built with @eco and connected to the open source project.</p>
           <div className="hero-actions">
-            <a className="primary-button" href="/about.html">Get to know me <ArrowUpRight size={16} /></a>
+            <a className="primary-button" href={sitePath('about.html')}>Get to know me <ArrowUpRight size={16} /></a>
             <GitHubFollowButton />
             <a className="secondary-button" href="#listen"><AudioLines size={16} /> Listen with me</a>
           </div>
@@ -190,7 +191,7 @@ function HomePage() {
       <TimelineVideo />
       <section className="content-section source-section">
         <div><span className="eyebrow">WORK TIMELINE</span><h2>Explore the screenshots.</h2><p>Browse dated snapshots of ECOS-SYS work on the dedicated timeline page.</p></div>
-        <a className="secondary-button" href="/timeline.html">View screenshot timeline <ArrowUpRight size={15} /></a>
+        <a className="secondary-button" href={sitePath('timeline.html')}>View screenshot timeline <ArrowUpRight size={15} /></a>
       </section>
 
       <LanguageShowcase />
@@ -279,10 +280,16 @@ export default function App() {
   });
   const isAbout = pathname.endsWith('/about.html');
   const isTimeline = pathname.endsWith('/timeline.html');
-  const isProtectedUsers = pathname.startsWith('/protectedUSERS_root_path_secure');
+  const isProtectedUsers = pathname.startsWith(PROTECTED_USERS_URL);
 
   useEffect(() => {
-    const appPaths = new Set(['/', '/index.html', '/about.html', '/timeline.html', PROTECTED_USERS_URL]);
+    const appPaths = new Set([
+      sitePath(''),
+      sitePath('index.html'),
+      sitePath('about.html'),
+      sitePath('timeline.html'),
+      PROTECTED_USERS_URL,
+    ]);
     const handleNavigation = (event: MouseEvent) => {
       if (
         event.defaultPrevented ||

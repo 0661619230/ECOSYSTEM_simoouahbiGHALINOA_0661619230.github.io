@@ -1,4 +1,5 @@
 import TimelineVideo from './components/TimelineVideo';
+import { sitePath } from './lib/sitePath';
 
 const timelineItems = [
   { date: '2026-11-05', displayDate: 'November 5, 2026', time: '18:52', image: 'Capture%20d%27%C3%A9cran%202026-11-05%20185251.png' },
@@ -42,7 +43,7 @@ export default function TimelinePage() {
               </time>
               <figure className="timeline-figure">
                 <img
-                  src={`/assets/${item.image}`}
+                  src={sitePath(`assets/${item.image}`)}
                   alt={`ECOS-SYS work screenshot captured ${item.displayDate} at ${item.time}`}
                   loading="lazy"
                   decoding="async"
