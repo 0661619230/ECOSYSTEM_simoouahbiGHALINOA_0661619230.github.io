@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BookOpen, Clock3, Search, Sparkles } from 'lucide-react';
 import { ARTICLES, CATEGORIES, SITE, type BlogArticle } from './content';
+import { sitePath } from '../lib/sitePath';
 
 const ECOSYSTEM_TECHNOLOGIES = [
   'Rust',
@@ -38,7 +39,7 @@ function ArticleCard({ article }: { article: BlogArticle }) {
 
   return (
     <article className="story-card">
-      <a className="story-card-link" href={`/blog.html?article=${encodeURIComponent(article.slug)}`}>
+      <a className="story-card-link" href={`${sitePath('blog.html')}?article=${encodeURIComponent(article.slug)}`}>
         {article.coverImage
           ? <img className="story-card-cover" src={article.coverImage} alt={article.coverAlt ?? ''} loading="lazy" decoding="async" />
           : <div className="story-card-art" aria-hidden="true"><Sparkles size={25} /></div>}
@@ -79,18 +80,18 @@ export default function BlogPage() {
   return (
     <div className="blog-site">
       <header className="blog-header">
-        <a className="blog-brand" href="/"><span className="blog-brand-mark"><Sparkles size={17} /></span><span>{SITE.name}<small>Stories &amp; ideas</small></span></a>
+        <a className="blog-brand" href={sitePath('')}><span className="blog-brand-mark"><Sparkles size={17} /></span><span>{SITE.name}<small>Stories &amp; ideas</small></span></a>
         <nav className="blog-header-nav" aria-label="Blog navigation">
-          <a href="/">Home</a>
-          <a href="/about.html">About</a>
-          <a className="is-current" href="/blog.html">Stories</a>
+          <a href={sitePath('')}>Home</a>
+          <a href={sitePath('about.html')}>About</a>
+          <a className="is-current" href={sitePath('blog.html')}>Stories</a>
         </nav>
       </header>
 
       <main className="blog-main">
         {article ? (
           <article className="article-page">
-            <a className="back-link" href={category ? `/blog.html?category=${encodeURIComponent(category.slug)}` : '/blog.html'}><ArrowLeft size={16} /> All stories</a>
+            <a className="back-link" href={category ? `${sitePath('blog.html')}?category=${encodeURIComponent(category.slug)}` : sitePath('blog.html')}><ArrowLeft size={16} /> All stories</a>
             <header className="article-heading">
               <span className="story-category">{CATEGORIES.find((item) => item.slug === article.category)?.title ?? 'Field notes'}</span>
               <h1>{article.title}</h1>
@@ -107,13 +108,13 @@ export default function BlogPage() {
               ))}
             </div>
             <div className="article-tags">{article.tags.map((tag) => <span key={tag}>#{tag.replaceAll(' ', '')}</span>)}</div>
-            <a className="article-next-link" href="/blog.html"><BookOpen size={17} /> Browse all stories</a>
+            <a className="article-next-link" href={sitePath('blog.html')}><BookOpen size={17} /> Browse all stories</a>
           </article>
         ) : articleSlug ? (
           <section className="blog-empty">
             <span className="blog-kicker">STORY NOT FOUND</span>
             <h1>This page is not in the story collection.</h1>
-            <a className="blog-button" href="/blog.html">Browse stories <ArrowUpRight size={16} /></a>
+            <a className="blog-button" href={sitePath('blog.html')}>Browse stories <ArrowUpRight size={16} /></a>
           </section>
         ) : (
           <>
@@ -130,8 +131,8 @@ export default function BlogPage() {
             <section className="blog-directory" aria-label="Story categories">
               <div className="directory-heading"><div><span className="blog-kicker">EXPLORE BY MOOD</span><h2>Categories</h2></div><span>{CATEGORIES.length} collection</span></div>
               <div className="category-list">
-                <a className={!categorySlug ? 'category-pill is-selected' : 'category-pill'} href="/blog.html">All stories</a>
-                {CATEGORIES.map((item) => <a className={categorySlug === item.slug ? 'category-pill is-selected' : 'category-pill'} key={item.slug} href={`/blog.html?category=${encodeURIComponent(item.slug)}`}>{item.title}</a>)}
+                <a className={!categorySlug ? 'category-pill is-selected' : 'category-pill'} href={sitePath('blog.html')}>All stories</a>
+                {CATEGORIES.map((item) => <a className={categorySlug === item.slug ? 'category-pill is-selected' : 'category-pill'} key={item.slug} href={`${sitePath('blog.html')}?category=${encodeURIComponent(item.slug)}`}>{item.title}</a>)}
               </div>
             </section>
 
@@ -156,7 +157,7 @@ export default function BlogPage() {
         )}
       </main>
 
-      <footer className="blog-footer"><span>{SITE.name}</span><a href="/">Return to the main site</a></footer>
+      <footer className="blog-footer"><span>{SITE.name}</span><a href={sitePath('')}>Return to the main site</a></footer>
     </div>
   );
 }

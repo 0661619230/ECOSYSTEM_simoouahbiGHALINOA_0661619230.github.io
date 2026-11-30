@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Github, LogOut, ShieldCheck } from 'lucide-react';
+import { sitePath } from '../lib/sitePath';
 
 type ProtectedUser = {
   id: string;
@@ -115,7 +116,7 @@ export default function ProtectedUsersPage() {
 
   return (
     <main className="protected-users-page">
-      <a className="protected-users-back" href="/">
+      <a className="protected-users-back" href={sitePath('')}>
         <ArrowLeft size={16} /> Back to ECO
       </a>
       <section className="protected-users-card" aria-labelledby="protected-users-title">

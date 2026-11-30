@@ -1,17 +1,22 @@
-const CACHE_NAME = 'eco-client-pwa-v2';
-const CACHE_PREFIX = 'eco-client-pwa-';
-const LEGACY_CACHE_PREFIXES = ['eco-origin-shell-', 'noa-world-origin-shell-'];
+const scopePath = new URL(self.registration.scope).pathname.replace(/\/+$/, '');
+const cacheScope = scopePath.replace(/[^a-z0-9-]+/gi, '-') || 'root';
+const CACHE_NAME = `eco-client-pwa-${cacheScope}-v3`;
+const CACHE_PREFIX = `eco-client-pwa-${cacheScope}-`;
+const LEGACY_CACHE_PREFIXES = scopePath
+  ? []
+  : ['eco-client-pwa-v2', 'eco-origin-shell-', 'noa-world-origin-shell-'];
 const SHELL = [
-  '/',
-  '/index.html',
-  '/about.html',
-  '/timeline.html',
-  '/offline.html',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png',
-];
+  '',
+  'index.html',
+  'about.html',
+  'timeline.html',
+  'offline.html',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+].map((path) => new URL(path, self.registration.scope).href);
+const MANIFEST_PATH = new URL('manifest.webmanifest', self.registration.scope).pathname;
 const STATIC_DESTINATIONS = new Set(['script', 'style', 'image', 'font']);
 
 self.addEventListener('install', (event) => {
@@ -55,8 +60,8 @@ self.addEventListener('fetch', (event) => {
       } catch (error) {
         console.warn('Network navigation failed; serving an offline page.', error);
         const cachedPage = await caches.match(request)
-          || await caches.match('/index.html')
-          || await caches.match('/offline.html');
+          || await caches.match(new URL('index.html', self.registration.scope))
+          || await caches.match(new URL('offline.html', self.registration.scope));
         return cachedPage || new Response('This page is unavailable offline.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -66,7 +71,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (!STATIC_DESTINATIONS.has(request.destination) && url.pathname !== '/manifest.webmanifest') return;
+  if (!STATIC_DESTINATIONS.has(request.destination) && url.pathname !== MANIFEST_PATH) return;
 
   const networkResponse = (async () => {
     const response = await fetch(request);

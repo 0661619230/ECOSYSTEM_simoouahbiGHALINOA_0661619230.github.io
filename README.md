@@ -33,17 +33,17 @@
 
 ## GitHub Pages Routes & Assets
 
-This is a root-level GitHub Pages site for `simoouahbiGHALINOA.github.io`.
+This repository is owned by `simoouahbiGHALINOA`, but its name is `0661619230.github.io` rather than the special account-site repository name `simoouahbiGHALINOA.github.io`. GitHub Pages therefore serves it as a project site under `/0661619230.github.io/`. The `name` field in `package.json` is npm metadata and does not determine the Pages URL.
 
 | Page | URL |
 |------|-----|
-| Home | <https://simoouahbiGHALINOA.github.io/> |
-| About | <https://simoouahbiGHALINOA.github.io/about.html> |
-| Work timeline | <https://simoouahbiGHALINOA.github.io/timeline.html> |
-| Stories | <https://simoouahbiGHALINOA.github.io/blog.html> |
-| Protected users | <https://simoouahbiGHALINOA.github.io/protectedUSERS_root_path_secure/> |
+| Home | <https://simoouahbighalinoa.github.io/0661619230.github.io/> |
+| About | <https://simoouahbighalinoa.github.io/0661619230.github.io/about.html> |
+| Work timeline | <https://simoouahbighalinoa.github.io/0661619230.github.io/timeline.html> |
+| Stories | <https://simoouahbighalinoa.github.io/0661619230.github.io/blog.html> |
+| Protected users | <https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/> |
 
-Static files are stored in `public/` and are served from the site root. For example, `public/assets/readme-3d-banner.png` is available at `/assets/readme-3d-banner.png`. GitHub profile links open the profile; visitors must click **Follow** on GitHub themselves while signed in. The dedicated Follow buttons also update an aggregate click counter; it does not detect or claim that a visitor followed.
+Static files are stored in `public/` and are served below the project path. For example, `public/assets/readme-3d-banner.png` is available at `/0661619230.github.io/assets/readme-3d-banner.png`. GitHub profile links open the profile; visitors must click **Follow** on GitHub themselves while signed in. The dedicated Follow buttons also update an aggregate click counter; it does not detect or claim that a visitor followed.
 
 ## Installable app and offline use
 
@@ -163,14 +163,14 @@ The starter kit keeps one runnable example per language in a separate folder. Ea
 | 🦀 Rust | 12.5% | 1.0% | 1 | `.rs` | [Open](./starters/rust/README.md) |
 | 🐹 Go | 12.5% | 0.9% | 2 | `.go` | [Open](./starters/go/README.md) |
 | 🐍 Python | 12.5% | 2.1% | 4 | `.py` | [Open](./starters/python/README.md) |
-| 🔷 TypeScript | 12.5% | 54.9% | 27 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
+| 🔷 TypeScript | 12.5% | 55.1% | 28 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
 | ⚡ JavaScript | 12.5% | 12.3% | 6 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
-| 🗃️ SQL | 12.5% | 0.8% | 5 | `.sql` | [Open](./starters/sql/README.md) |
-| 🎨 CSS | 12.5% | 27.3% | 5 | `.css` | [Open](./starters/css/README.md) |
+| 🗃️ SQL | 12.5% | 0.7% | 5 | `.sql` | [Open](./starters/sql/README.md) |
+| 🎨 CSS | 12.5% | 27.2% | 5 | `.css` | [Open](./starters/css/README.md) |
 | 🌐 HTML | 12.5% | 0.7% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
 <!-- language-metrics:end -->
 
-Language metrics are generated with `npm run generate:language-metrics` before development and production builds. See the live cards on the [home page](https://simoouahbiGHALINOA.github.io/#languages). All first-party starter code uses the repository's MIT license; the SPDX headers and root [LICENSE](./LICENSE) are the source of truth.
+Language metrics are generated with `npm run generate:language-metrics` before development and production builds. See the live cards on the [home page](https://simoouahbighalinoa.github.io/0661619230.github.io/#languages). All first-party starter code uses the repository's MIT license; the SPDX headers and root [LICENSE](./LICENSE) are the source of truth.
 
 ## 🧰 Separated Starter Kit
 
@@ -295,7 +295,7 @@ The chart is generated from GitHub's contribution calendar and refreshed daily.
   <video src="public/assets/ecosys-timeline-playback.mp4" controls playsinline preload="metadata" poster="public/assets/timeline-video-preview.gif" width="100%">
     Your browser cannot play the embedded video. <a href="public/assets/ecosys-timeline-playback.mp4">Open the MP4 video.</a>
   </video><br />
-  <a href="https://simoouahbiGHALINOA.github.io/timeline.html">Open the full screenshot timeline</a> ·
+  <a href="https://simoouahbighalinoa.github.io/0661619230.github.io/timeline.html">Open the full screenshot timeline</a> ·
   <a href="public/assets/ecosys-timeline-playback.mp4">Open video file</a>
 </p>
 
