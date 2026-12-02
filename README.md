@@ -43,6 +43,12 @@ This repository is owned by `simoouahbiGHALINOA`, but its name is `0661619230.gi
 | Stories | <https://simoouahbighalinoa.github.io/0661619230.github.io/blog.html> |
 | Protected users | <https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/> |
 
+The root profile URL and this project-site URL share the same host; the project
+name is a URL path, not a subdomain. The `eco-theme` preference cookie is
+host-only with `Path=/`, so it can apply on both URLs. Authentication cookies
+remain on the API host. See the [cookie and browser storage policy](./COOKIE_POLICY.md)
+for names and safe scope.
+
 Static files are stored in `public/` and are served below the project path. For example, `public/assets/readme-3d-banner.png` is available at `/0661619230.github.io/assets/readme-3d-banner.png`. GitHub profile links open the profile; visitors must click **Follow** on GitHub themselves while signed in. The dedicated Follow buttons also update an aggregate click counter; it does not detect or claim that a visitor followed.
 
 ## Installable app and offline use

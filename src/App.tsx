@@ -149,6 +149,7 @@ function EcoRightSidebar({
             <h3>Project information</h3>
             <a className="setting-action" href="https://github.com/simoouahbiGHALINOA/simoouahbiGHALINOA.github.io/blob/main/SECURITY.md" target="_blank" rel="noreferrer"><ShieldCheck size={17} /><span>Security policy</span><ArrowUpRight size={14} /></a>
             <a className="setting-action" href="https://github.com/simoouahbiGHALINOA/simoouahbiGHALINOA.github.io/blob/main/TERMS.md" target="_blank" rel="noreferrer"><CircleHelp size={17} /><span>Terms</span><ArrowUpRight size={14} /></a>
+            <a className="setting-action" href="https://github.com/simoouahbiGHALINOA/0661619230.github.io/blob/main/COOKIE_POLICY.md" target="_blank" rel="noreferrer"><CircleHelp size={17} /><span>Cookie policy</span><ArrowUpRight size={14} /></a>
           </section>
           <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="settings-version">ECO starter · source <ArrowUpRight size={13} /></a>
         </div>
