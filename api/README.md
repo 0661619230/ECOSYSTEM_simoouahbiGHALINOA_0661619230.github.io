@@ -39,6 +39,39 @@ The protected-users HTML/JavaScript is necessarily public because the frontend i
 
 Production sign-in uses secure cross-site cookies when the frontend and API are on different sites. Some browsers restrict third-party cookies, so a custom frontend/API domain arrangement under the same site is more reliable than unrelated domains.
 
+## Free Cloudflare Workers + D1 option
+
+The separate `api/auth-worker` implementation provides GitHub sign-in, sessions, health, and profile-click endpoints using Cloudflare Workers and D1. It does not replace or alter the music-sync Worker configured by the repository's root `wrangler.jsonc`; deploy it with its own config. This Worker can serve both Pages URLs because they share the `simoouahbighalinoa.github.io` origin.
+
+The D1 database starts empty. Existing user and click records in MongoDB or PostgreSQL are not copied automatically. Sessions are stored as SHA-256 token hashes; GitHub access tokens are used only for the profile request and are not persisted.
+
+1. Authenticate Wrangler and create the free D1 database:
+
+   ```powershell
+   npx wrangler@4.168.0 login
+   npx wrangler@4.168.0 d1 create simoouahbi-eco-auth
+   ```
+
+2. Copy the returned database ID into `api/auth-worker/wrangler.jsonc`, replacing `REPLACE_WITH_D1_DATABASE_ID`, then apply the schema and deploy:
+
+   ```powershell
+   npx wrangler@4.168.0 d1 migrations apply simoouahbi-eco-auth --remote --config api/auth-worker/wrangler.jsonc
+   npx wrangler@4.168.0 deploy --config api/auth-worker/wrangler.jsonc
+   ```
+
+3. Use the `workers.dev` origin shown by Wrangler to replace `REPLACE_WITH_WORKER_HOST` in `GITHUB_CALLBACK_URL` in that config. Create a GitHub OAuth App with homepage `https://simoouahbighalinoa.github.io/` and callback URL exactly matching that value. Set `GITHUB_CLIENT_ID` in the config, store the client secret as a Worker secret, then deploy again:
+
+   ```powershell
+   npx wrangler@4.168.0 secret put GITHUB_CLIENT_SECRET --config api/auth-worker/wrangler.jsonc
+   npx wrangler@4.168.0 deploy --config api/auth-worker/wrangler.jsonc
+   ```
+
+   Never put the GitHub client secret, cookies, or database credentials in the frontend or Git repository.
+
+4. In **both** GitHub repositories, add the Worker origin (for example `https://simoouahbi-eco-auth.<account-subdomain>.workers.dev`) as the Actions repository variable `VITE_API_BASE_URL`, then rerun the GitHub Pages deployment workflow. This is a public API URL, not a secret.
+
+The Worker uses `SameSite=None; Secure` for the API-host session cookie so credentialed requests from GitHub Pages can send it. Browser third-party-cookie blocking can still prevent sign-in on `github.io`; the cookie belongs to the Worker host and is not expected to appear under the GitHub Pages host or in `document.cookie`. A custom frontend domain is needed for reliable same-site cookies if a browser blocks them.
+
 ## Endpoints
 
 - `GET /healthz` — API health.

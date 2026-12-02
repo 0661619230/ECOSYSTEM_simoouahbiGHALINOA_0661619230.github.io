@@ -1,0 +1,495 @@
+const STATE_COOKIE = 'eco_github_oauth_state';
+const SESSION_COOKIE = 'eco_protected_user_session';
+const STATE_MAX_AGE_SECONDS = 10 * 60;
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+const DEFAULT_FRONTEND_PATHS = [
+  '/protectedUSERS_root_path_secure/',
+  '/0661619230.github.io/protectedUSERS_root_path_secure/',
+];
+const PROFILE_CLICK_COUNTER_ID = 'github-profile-clicks';
+
+function jsonResponse(status, payload, headers = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      ...headers,
+    },
+  });
+}
+
+function redirectResponse(location, cookies = []) {
+  const headers = new Headers({
+    'Cache-Control': 'no-store',
+    Location: location,
+  });
+  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  return new Response(null, { status: 302, headers });
+}
+
+function readCookie(request, name) {
+  for (const cookie of (request.headers.get('Cookie') ?? '').split(';')) {
+    const separator = cookie.indexOf('=');
+    if (separator >= 0 && cookie.slice(0, separator).trim() === name) {
+      return cookie.slice(separator + 1).trim();
+    }
+  }
+  return null;
+}
+
+function randomToken(byteLength = 32) {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function hashToken(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+function readConfiguration(env) {
+  const clientId = env.GITHUB_CLIENT_ID?.trim();
+  const clientSecret = env.GITHUB_CLIENT_SECRET?.trim();
+  const callbackValue = env.GITHUB_CALLBACK_URL?.trim();
+  const frontendValue = env.FRONTEND_URL?.trim();
+  if (!clientId || !clientSecret || !callbackValue || !frontendValue) return null;
+
+  const callbackUrl = new URL(callbackValue);
+  const frontendUrl = new URL(frontendValue);
+  if (!['http:', 'https:'].includes(callbackUrl.protocol) || !['http:', 'https:'].includes(frontendUrl.protocol)) {
+    throw new Error('GitHub callback and frontend URLs must use HTTP or HTTPS.');
+  }
+  if (callbackUrl.pathname !== '/auth/github/callback' || callbackUrl.search || callbackUrl.hash) {
+    throw new Error('GITHUB_CALLBACK_URL must end with /auth/github/callback and have no query or fragment.');
+  }
+  if (callbackUrl.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(callbackUrl.hostname)) {
+    throw new Error('The GitHub callback URL must use HTTPS outside local development.');
+  }
+  if (frontendUrl.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(frontendUrl.hostname)) {
+    throw new Error('FRONTEND_URL must use HTTPS outside local development.');
+  }
+  if (frontendUrl.pathname !== '/' || frontendUrl.search || frontendUrl.hash) {
+    throw new Error('FRONTEND_URL must be an origin without a path, query, or fragment.');
+  }
+
+  return {
+    allowedOrigins: allowedOrigins(env, frontendUrl),
+    callbackUrl,
+    clientId,
+    clientSecret,
+    frontendUrl,
+    secureCookies: callbackUrl.protocol === 'https:',
+  };
+}
+
+function allowedOrigins(env, frontendUrl) {
+  const configured = env.ALLOWED_ORIGINS?.split(',').map((value) => value.trim()).filter(Boolean) ?? [];
+  const origins = configured.length ? configured : (frontendUrl ? [frontendUrl.origin] : []);
+  return new Set(origins.map((origin) => new URL(origin).origin));
+}
+
+function isAllowedOrigin(origin, env, configuration) {
+  if (!origin || origin === 'null') return false;
+  if (configuration) return configuration.allowedOrigins.has(origin);
+  const frontendUrl = env.FRONTEND_URL ? new URL(env.FRONTEND_URL) : null;
+  return allowedOrigins(env, frontendUrl).has(origin);
+}
+
+function addCorsHeaders(response, request, env, configuration) {
+  const origin = request.headers.get('Origin');
+  if (!origin || !isAllowedOrigin(origin, env, configuration)) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Credentials', 'true');
+  headers.set('Access-Control-Allow-Origin', origin);
+  headers.set('Vary', 'Origin');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function cookieAttributes(configuration, path, maxAge, sameSite) {
+  const secure = configuration.secureCookies ? '; Secure' : '';
+  return `Path=${path}; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${secure}`;
+}
+
+function stateCookie(state, configuration, maxAge = STATE_MAX_AGE_SECONDS) {
+  return `${STATE_COOKIE}=${state}; ${cookieAttributes(configuration, '/auth/github/callback', maxAge, 'Lax')}`;
+}
+
+function sessionCookie(token, configuration, maxAge = SESSION_MAX_AGE_SECONDS) {
+  const sameSite = configuration.secureCookies ? 'None' : 'Lax';
+  return `${SESSION_COOKIE}=${token}; ${cookieAttributes(configuration, '/', maxAge, sameSite)}`;
+}
+
+function clearStateCookie(configuration) {
+  return stateCookie('', configuration, 0);
+}
+
+function clearSessionCookie(configuration) {
+  return sessionCookie('', configuration, 0);
+}
+
+function allowedFrontendPaths(env) {
+  const configured = env.FRONTEND_PATHS?.split(',').map((value) => value.trim()).filter(Boolean);
+  const paths = configured?.length ? configured : DEFAULT_FRONTEND_PATHS;
+  return paths.filter((path) => path.startsWith('/') && !path.startsWith('//') && !path.includes('\\'));
+}
+
+function safeReturnPath(value, env) {
+  const paths = allowedFrontendPaths(env);
+  return paths.includes(value) ? value : (paths[0] ?? DEFAULT_FRONTEND_PATHS[0]);
+}
+
+function protectedUsersUrl(configuration, path, authStatus) {
+  const url = new URL(path, configuration.frontendUrl);
+  if (authStatus) url.searchParams.set('auth', authStatus);
+  return url.toString();
+}
+
+function parseGitHubProfile(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (!Number.isSafeInteger(value.id) || value.id < 1) return null;
+  if (typeof value.login !== 'string' || typeof value.html_url !== 'string') return null;
+  if (value.name !== undefined && value.name !== null && typeof value.name !== 'string') return null;
+  if (value.email !== undefined && value.email !== null && typeof value.email !== 'string') return null;
+  if (value.avatar_url !== undefined && value.avatar_url !== null && typeof value.avatar_url !== 'string') return null;
+  try {
+    if (new URL(value.html_url).origin !== 'https://github.com') return null;
+    if (value.avatar_url && new URL(value.avatar_url).protocol !== 'https:') return null;
+  } catch {
+    return null;
+  }
+  return {
+    githubId: String(value.id),
+    username: value.login,
+    displayName: typeof value.name === 'string' ? value.name : null,
+    email: typeof value.email === 'string' ? value.email : null,
+    avatarUrl: typeof value.avatar_url === 'string' ? value.avatar_url : null,
+    profileUrl: value.html_url,
+  };
+}
+
+async function startGitHubLogin(request, env, configuration) {
+  const state = randomToken();
+  const stateHash = await hashToken(state);
+  const now = Date.now();
+  const returnPath = safeReturnPath(new URL(request.url).searchParams.get('return_to'), env);
+  await env.AUTH_DB.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').bind(now).run();
+  await env.AUTH_DB.prepare(
+    'INSERT INTO oauth_states (state_hash, return_path, expires_at) VALUES (?, ?, ?)',
+  ).bind(stateHash, returnPath, now + STATE_MAX_AGE_SECONDS * 1000).run();
+
+  const authorizationUrl = new URL('https://github.com/login/oauth/authorize');
+  authorizationUrl.searchParams.set('client_id', configuration.clientId);
+  authorizationUrl.searchParams.set('redirect_uri', configuration.callbackUrl.toString());
+  authorizationUrl.searchParams.set('scope', 'read:user');
+  authorizationUrl.searchParams.set('state', state);
+  return redirectResponse(authorizationUrl.toString(), [stateCookie(state, configuration)]);
+}
+
+async function completeGitHubLogin(request, env, configuration) {
+  const callbackUrl = new URL(request.url);
+  const state = callbackUrl.searchParams.get('state');
+  const savedState = readCookie(request, STATE_COOKIE);
+  if (!constantTimeEqual(savedState, state)) {
+    return redirectResponse(
+      protectedUsersUrl(configuration, DEFAULT_FRONTEND_PATHS[0], 'invalid_state'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const stateHash = await hashToken(state);
+  const now = Date.now();
+  const stateRecord = await env.AUTH_DB.prepare(
+    'SELECT return_path FROM oauth_states WHERE state_hash = ? AND expires_at > ?',
+  ).bind(stateHash, now).first();
+  await env.AUTH_DB.prepare('DELETE FROM oauth_states WHERE state_hash = ?').bind(stateHash).run();
+  if (!stateRecord) {
+    return redirectResponse(
+      protectedUsersUrl(configuration, DEFAULT_FRONTEND_PATHS[0], 'invalid_state'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const returnPath = safeReturnPath(stateRecord.return_path, env);
+  if (callbackUrl.searchParams.has('error') || !callbackUrl.searchParams.get('code')) {
+    return redirectResponse(
+      protectedUsersUrl(configuration, returnPath, 'github_cancelled'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'Simoouahbi-ECO-API',
+    },
+    body: JSON.stringify({
+      client_id: configuration.clientId,
+      client_secret: configuration.clientSecret,
+      code: callbackUrl.searchParams.get('code'),
+      redirect_uri: configuration.callbackUrl.toString(),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!tokenResponse.ok) {
+    console.error(`GitHub token exchange failed with status ${tokenResponse.status}.`);
+    return redirectResponse(
+      protectedUsersUrl(configuration, returnPath, 'github_login_failed'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const tokenPayload = await tokenResponse.json();
+  const accessToken = tokenPayload && typeof tokenPayload.access_token === 'string'
+    ? tokenPayload.access_token
+    : null;
+  if (!accessToken) {
+    console.error('GitHub token exchange did not return an access token.');
+    return redirectResponse(
+      protectedUsersUrl(configuration, returnPath, 'github_login_failed'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const profileResponse = await fetch('https://api.github.com/user', {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${accessToken}`,
+      'User-Agent': 'Simoouahbi-ECO-API',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!profileResponse.ok) {
+    console.error(`GitHub profile request failed with status ${profileResponse.status}.`);
+    return redirectResponse(
+      protectedUsersUrl(configuration, returnPath, 'github_login_failed'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const identity = parseGitHubProfile(await profileResponse.json());
+  if (!identity) {
+    console.error('GitHub returned an invalid user profile.');
+    return redirectResponse(
+      protectedUsersUrl(configuration, returnPath, 'github_login_failed'),
+      [clearStateCookie(configuration)],
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const userId = crypto.randomUUID();
+  await env.AUTH_DB.prepare(`
+    INSERT INTO protected_users (
+      id, github_id, username, display_name, email, avatar_url, profile_url, created_at, last_login_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(github_id) DO UPDATE SET
+      username = excluded.username,
+      display_name = excluded.display_name,
+      email = excluded.email,
+      avatar_url = excluded.avatar_url,
+      profile_url = excluded.profile_url,
+      last_login_at = excluded.last_login_at
+  `).bind(
+    userId,
+    identity.githubId,
+    identity.username,
+    identity.displayName,
+    identity.email,
+    identity.avatarUrl,
+    identity.profileUrl,
+    nowIso,
+    nowIso,
+  ).run();
+
+  const user = await env.AUTH_DB.prepare(
+    'SELECT id FROM protected_users WHERE github_id = ?',
+  ).bind(identity.githubId).first();
+  if (!user?.id) throw new Error('The GitHub user record could not be loaded after sign-in.');
+
+  const previousSession = readCookie(request, SESSION_COOKIE);
+  if (previousSession) {
+    await env.AUTH_DB.prepare('DELETE FROM protected_user_sessions WHERE token_hash = ?')
+      .bind(await hashToken(previousSession))
+      .run();
+  }
+
+  const sessionToken = randomToken();
+  const expiresAt = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
+  await env.AUTH_DB.prepare('DELETE FROM protected_user_sessions WHERE expires_at <= ?').bind(Date.now()).run();
+  await env.AUTH_DB.prepare(
+    'INSERT INTO protected_user_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+  ).bind(await hashToken(sessionToken), user.id, expiresAt, Date.now()).run();
+
+  return redirectResponse(protectedUsersUrl(configuration, returnPath), [
+    clearStateCookie(configuration),
+    sessionCookie(sessionToken, configuration),
+  ]);
+}
+
+async function getCurrentUser(request, env, configuration) {
+  const sessionToken = readCookie(request, SESSION_COOKIE);
+  if (!sessionToken) return jsonResponse(401, { error: 'Authentication required.' });
+
+  const session = await env.AUTH_DB.prepare(`
+    SELECT
+      s.expires_at,
+      u.id,
+      u.github_id,
+      u.username,
+      u.display_name,
+      u.email,
+      u.avatar_url,
+      u.profile_url,
+      u.created_at,
+      u.last_login_at
+    FROM protected_user_sessions s
+    JOIN protected_users u ON u.id = s.user_id
+    WHERE s.token_hash = ?
+  `).bind(await hashToken(sessionToken)).first();
+
+  if (!session || session.expires_at <= Date.now()) {
+    if (session) {
+      await env.AUTH_DB.prepare('DELETE FROM protected_user_sessions WHERE token_hash = ?')
+        .bind(await hashToken(sessionToken))
+        .run();
+    }
+    return jsonResponse(401, { error: 'Your session has expired. Sign in again.' }, {
+      'Set-Cookie': clearSessionCookie(configuration),
+    });
+  }
+
+  return jsonResponse(200, {
+    user: {
+      id: session.id,
+      githubId: session.github_id,
+      username: session.username,
+      displayName: session.display_name,
+      email: session.email,
+      avatarUrl: session.avatar_url,
+      profileUrl: session.profile_url,
+      createdAt: session.created_at,
+      lastLoginAt: session.last_login_at,
+    },
+  });
+}
+
+async function logout(request, env, configuration) {
+  const origin = request.headers.get('Origin');
+  if (!isAllowedOrigin(origin, env, configuration)) {
+    return jsonResponse(403, { error: 'This origin is not allowed.' });
+  }
+  const sessionToken = readCookie(request, SESSION_COOKIE);
+  if (sessionToken) {
+    await env.AUTH_DB.prepare('DELETE FROM protected_user_sessions WHERE token_hash = ?')
+      .bind(await hashToken(sessionToken))
+      .run();
+  }
+  return jsonResponse(200, { ok: true }, { 'Set-Cookie': clearSessionCookie(configuration) });
+}
+
+async function getProfileClickCount(env) {
+  const counter = await env.AUTH_DB.prepare(
+    'SELECT count FROM profile_click_counter WHERE id = ?',
+  ).bind(PROFILE_CLICK_COUNTER_ID).first();
+  return jsonResponse(200, { count: counter?.count ?? 0 });
+}
+
+async function incrementProfileClickCount(request, env, configuration) {
+  if (!isAllowedOrigin(request.headers.get('Origin'), env, configuration)) {
+    return jsonResponse(403, { error: 'This origin is not allowed.' });
+  }
+  await env.AUTH_DB.prepare(`
+    INSERT INTO profile_click_counter (id, count) VALUES (?, 1)
+    ON CONFLICT(id) DO UPDATE SET count = count + 1
+  `).bind(PROFILE_CLICK_COUNTER_ID).run();
+  return getProfileClickCount(env);
+}
+
+function corsPreflight(request, env, configuration) {
+  const origin = request.headers.get('Origin');
+  if (!isAllowedOrigin(origin, env, configuration)) return jsonResponse(403, { error: 'This origin is not allowed.' });
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': 'Accept, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Max-Age': '600',
+      'Vary': 'Origin',
+    },
+  });
+}
+
+export async function handleRequest(request, env) {
+  let configuration = null;
+  try {
+    configuration = readConfiguration(env);
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (request.method === 'OPTIONS' && path.startsWith('/api/')) {
+      return corsPreflight(request, env, configuration);
+    }
+
+    let response;
+    if (request.method === 'GET' && path === '/healthz') {
+      await env.AUTH_DB.prepare('SELECT 1 AS ok').first();
+      response = jsonResponse(200, { status: 'ok', databaseProvider: 'cloudflare-d1' });
+    } else if (request.method === 'GET' && path === '/auth/github') {
+      if (!configuration) return jsonResponse(503, { error: 'GitHub sign-in is not configured on this API.' });
+      response = await startGitHubLogin(request, env, configuration);
+    } else if (request.method === 'GET' && path === '/auth/github/callback') {
+      if (!configuration) return jsonResponse(503, { error: 'GitHub sign-in is not configured on this API.' });
+      response = await completeGitHubLogin(request, env, configuration);
+    } else if (request.method === 'GET' && path === '/api/auth/me') {
+      response = configuration
+        ? await getCurrentUser(request, env, configuration)
+        : jsonResponse(503, { error: 'GitHub sign-in is not configured on this API.' });
+    } else if (request.method === 'POST' && path === '/api/auth/logout') {
+      response = configuration
+        ? await logout(request, env, configuration)
+        : jsonResponse(503, { error: 'GitHub sign-in is not configured on this API.' });
+    } else if (request.method === 'GET' && path === '/api/profile-clicks') {
+      response = await getProfileClickCount(env);
+    } else if (request.method === 'POST' && path === '/api/profile-clicks') {
+      response = configuration
+        ? await incrementProfileClickCount(request, env, configuration)
+        : jsonResponse(503, { error: 'The API is not configured.' });
+    } else {
+      response = jsonResponse(404, { error: 'Not found.' });
+    }
+
+    return path.startsWith('/api/') ? addCorsHeaders(response, request, env, configuration) : response;
+  } catch (error) {
+    console.error(
+      'Cloudflare auth worker request failed.',
+      error instanceof Error ? error.message : 'Unknown error.',
+    );
+    const response = jsonResponse(500, { error: 'The authentication service encountered an internal error.' });
+    return new URL(request.url).pathname.startsWith('/api/') && configuration
+      ? addCorsHeaders(response, request, env, configuration)
+      : response;
+  }
+}
+
+export default { fetch: handleRequest };

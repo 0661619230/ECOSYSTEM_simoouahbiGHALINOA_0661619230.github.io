@@ -112,7 +112,9 @@ export default function ProtectedUsersPage() {
     }
   }
 
-  const loginUrl = API_BASE_URL ? `${API_BASE_URL}/auth/github` : '';
+  const loginUrl = API_BASE_URL
+    ? `${API_BASE_URL}/auth/github?return_to=${encodeURIComponent(window.location.pathname)}`
+    : '';
 
   return (
     <main className="protected-users-page">
