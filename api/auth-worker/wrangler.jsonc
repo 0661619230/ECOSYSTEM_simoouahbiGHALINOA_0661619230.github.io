@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "simoouahbi-eco-auth",
+  "main": "./index.mjs",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "simoouahbi-eco-auth",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "FRONTEND_URL": "https://simoouahbighalinoa.github.io",
+    "FRONTEND_PATHS": "/protectedUSERS_root_path_secure/,/0661619230.github.io/protectedUSERS_root_path_secure/",
+    "ALLOWED_ORIGINS": "https://simoouahbighalinoa.github.io,http://localhost:5173,http://127.0.0.1:5173",
+    "GITHUB_CLIENT_ID": "REPLACE_WITH_GITHUB_OAUTH_CLIENT_ID",
+    "GITHUB_CALLBACK_URL": "https://REPLACE_WITH_WORKER_HOST/auth/github/callback"
+  }
+}
