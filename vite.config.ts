@@ -13,6 +13,11 @@ const base = process.env.GITHUB_ACTIONS === 'true' && repositoryName && !isUserS
 export default defineConfig({
   base,
   plugins: [react()],
+  server: {
+    host: '127.0.0.1',
+    port: 5196,
+    strictPort: true,
+  },
   build: {
     chunkSizeWarningLimit: 700,
     rollupOptions: {
