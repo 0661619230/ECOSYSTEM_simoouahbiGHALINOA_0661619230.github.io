@@ -19,7 +19,7 @@
     "FRONTEND_URL": "https://simoouahbighalinoa.github.io",
     "FRONTEND_PATHS": "/protectedUSERS_root_path_secure/,/0661619230.github.io/protectedUSERS_root_path_secure/",
     "ALLOWED_ORIGINS": "https://simoouahbighalinoa.github.io",
-    "GITHUB_CLIENT_ID": "REPLACE_WITH_GITHUB_OAUTH_CLIENT_ID",
+    "GITHUB_CLIENT_ID": "Ov23li18J2Ey9iUapD5a",
     "GITHUB_CALLBACK_URL": "https://simoouahbi-eco-auth.simoouahbi-483.workers.dev/auth/github/callback"
   }
 }
