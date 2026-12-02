@@ -155,7 +155,7 @@ export default function ProtectedUsersPage() {
               <div><dt>Account created</dt><dd>{new Date(user.createdAt).toLocaleDateString()}</dd></div>
               <div><dt>Last sign-in</dt><dd>{new Date(user.lastLoginAt).toLocaleString()}</dd></div>
             </dl>
-            <p className="protected-users-storage-note">Your GitHub access token is not stored. Your profile is in MongoDB collection <code>protected_users</code>.</p>
+            <p className="protected-users-storage-note">Your GitHub access token is not stored. Your profile is stored securely by ECO's API.</p>
             <button className="secondary-button" type="button" onClick={handleSignOut} disabled={isSigningOut}>
               <LogOut size={16} /> {isSigningOut ? 'Signing out…' : 'Sign out'}
             </button>

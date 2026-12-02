@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "npm run prisma:generate && tsx watch src/server.ts",
+    "dev:cloudflare-auth": "npx wrangler@4.168.0 dev --config auth-worker/wrangler.jsonc --port 8787 --ip 127.0.0.1 --compatibility-date 2026-11-30",
+    "db:cloudflare-auth:local": "npx wrangler@4.168.0 d1 migrations apply simoouahbi-eco-auth --local --config auth-worker/wrangler.jsonc",
     "build": "npm run prisma:generate && tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate --schema prisma/postgresql/schema.prisma && prisma generate --schema prisma/mongodb/schema.prisma",
