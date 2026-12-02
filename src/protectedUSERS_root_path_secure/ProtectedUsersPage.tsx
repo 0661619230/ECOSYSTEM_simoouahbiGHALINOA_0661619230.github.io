@@ -134,6 +134,7 @@ export default function ProtectedUsersPage() {
         {pageState === 'loading' && <p className="protected-users-status" role="status">Checking your sign-in…</p>}
         {pageState === 'signed-out' && (
           <div className="protected-users-actions">
+            <p className="protected-users-auth-notice" role="status">You are not signed in. Sign in with GitHub to open your private account.</p>
             {loginUrl
               ? <a className="primary-button" href={loginUrl}><Github size={18} /> Continue with GitHub</a>
               : <p className="protected-users-alert">GitHub sign-in is unavailable until the API URL is configured.</p>}
