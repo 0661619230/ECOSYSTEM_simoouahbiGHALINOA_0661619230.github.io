@@ -175,7 +175,7 @@ function HomePage() {
       </section>
       <ContributionWeekEmbed
         site="simoouahbighalinoa"
-        repository="simoouahbiGHALINOA/simoouahbiGHALINOA.github.io"
+        repository="simoouahbiGHALINOA/0661619230.github.io"
         branch="main"
       />
 
