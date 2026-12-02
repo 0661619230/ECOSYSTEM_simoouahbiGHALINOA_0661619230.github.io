@@ -76,6 +76,11 @@ export default function ProtectedUsersPage() {
           setPageState('signed-out');
           return;
         }
+        if (response.status === 503) {
+          setErrorMessage('GitHub sign-in is not configured yet. Finish the Cloudflare OAuth setup and try again.');
+          setPageState('error');
+          return;
+        }
         if (!response.ok) throw new Error(`The API returned ${response.status}.`);
         const account = readProtectedUser(await response.json());
         if (!account) throw new Error('The API returned an invalid user profile.');
