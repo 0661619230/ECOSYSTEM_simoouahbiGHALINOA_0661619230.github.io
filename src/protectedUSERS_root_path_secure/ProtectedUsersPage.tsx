@@ -76,11 +76,6 @@ export default function ProtectedUsersPage() {
           setPageState('signed-out');
           return;
         }
-        if (response.status === 503) {
-          setErrorMessage('GitHub sign-in is not configured yet. Finish the Cloudflare OAuth setup and try again.');
-          setPageState('error');
-          return;
-        }
         if (!response.ok) throw new Error(`The API returned ${response.status}.`);
         const account = readProtectedUser(await response.json());
         if (!account) throw new Error('The API returned an invalid user profile.');
@@ -160,7 +155,7 @@ export default function ProtectedUsersPage() {
               <div><dt>Account created</dt><dd>{new Date(user.createdAt).toLocaleDateString()}</dd></div>
               <div><dt>Last sign-in</dt><dd>{new Date(user.lastLoginAt).toLocaleString()}</dd></div>
             </dl>
-            <p className="protected-users-storage-note">Your GitHub access token is not stored. Your profile is stored securely by ECO's API.</p>
+            <p className="protected-users-storage-note">Your GitHub access token is not stored. Your profile is in MongoDB collection <code>protected_users</code>.</p>
             <button className="secondary-button" type="button" onClick={handleSignOut} disabled={isSigningOut}>
               <LogOut size={16} /> {isSigningOut ? 'Signing out…' : 'Sign out'}
             </button>

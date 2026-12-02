@@ -45,50 +45,30 @@ The separate `api/auth-worker` implementation provides GitHub sign-in, sessions,
 
 The D1 database starts empty. Existing user and click records in MongoDB or PostgreSQL are not copied automatically. Sessions are stored as SHA-256 token hashes; GitHub access tokens are used only for the profile request and are not persisted.
 
-The D1 database and schema have already been created in the connected Cloudflare account. The separate Worker is deployed at `https://simoouahbi-eco-auth.simoouahbi-483.workers.dev`; the music-sync Worker was not changed. The D1 binding ID is saved in `api/auth-worker/wrangler.jsonc`. Existing MongoDB/PostgreSQL user and click records are not automatically copied.
+1. Authenticate Wrangler and create the free D1 database:
 
-To finish production GitHub sign-in:
+   ```powershell
+   npx wrangler@4.168.0 login
+   npx wrangler@4.168.0 d1 create simoouahbi-eco-auth
+   ```
 
-1. In GitHub **Settings → Developer settings → OAuth Apps**, create a production OAuth App:
+2. Copy the returned database ID into `api/auth-worker/wrangler.jsonc`, replacing `REPLACE_WITH_D1_DATABASE_ID`, then apply the schema and deploy:
 
-   - Homepage URL: `https://simoouahbighalinoa.github.io/`
-   - Authorization callback URL: `https://simoouahbi-eco-auth.simoouahbi-483.workers.dev/auth/github/callback`
-   - Request only the `read:user` scope; no GitHub access token is stored.
+   ```powershell
+   npx wrangler@4.168.0 d1 migrations apply simoouahbi-eco-auth --remote --config api/auth-worker/wrangler.jsonc
+   npx wrangler@4.168.0 deploy --config api/auth-worker/wrangler.jsonc
+   ```
 
-2. Replace `REPLACE_WITH_GITHUB_OAUTH_CLIENT_ID` in `api/auth-worker/wrangler.jsonc` with the OAuth App's Client ID. In PowerShell, from the repository root, save the Client Secret directly to Cloudflare (Wrangler prompts for it; do not put it in a file), then deploy:
+3. Use the `workers.dev` origin shown by Wrangler to replace `REPLACE_WITH_WORKER_HOST` in `GITHUB_CALLBACK_URL` in that config. Create a GitHub OAuth App with homepage `https://simoouahbighalinoa.github.io/` and callback URL exactly matching that value. Set `GITHUB_CLIENT_ID` in the config, store the client secret as a Worker secret, then deploy again:
 
    ```powershell
    npx wrangler@4.168.0 secret put GITHUB_CLIENT_SECRET --config api/auth-worker/wrangler.jsonc
    npx wrangler@4.168.0 deploy --config api/auth-worker/wrangler.jsonc
    ```
 
-   Never put the GitHub Client Secret, cookies, or database credentials in the frontend or Git repository. The Client ID is public configuration; the Client Secret must remain a Cloudflare Worker secret.
+   Never put the GitHub client secret, cookies, or database credentials in the frontend or Git repository.
 
-3. In **both** GitHub repositories, add this Actions repository variable and redeploy GitHub Pages:
-
-   ```text
-   VITE_API_BASE_URL=https://simoouahbi-eco-auth.simoouahbi-483.workers.dev
-   ```
-
-   This is a public API URL, not a secret. The production CORS allowlist is the shared Pages origin `https://simoouahbighalinoa.github.io`; the profile and project Pages paths use that same origin.
-
-### Local development at port 5196
-
-The profile-site `.env.local` uses `VITE_API_BASE_URL=http://127.0.0.1:8787`; its Vite config pins the site to `http://127.0.0.1:5196/` and refuses to silently switch ports. Both local files are ignored by Git.
-
-For local OAuth, create a **separate development GitHub OAuth App** because its callback differs from production:
-
-- Homepage URL: `http://127.0.0.1:5196/`
-- Authorization callback URL: `http://127.0.0.1:8787/auth/github/callback`
-
-In the Worker repository, copy `api/auth-worker/.dev.vars.example` to `api/auth-worker/.dev.vars` and fill in the development OAuth App Client ID and Client Secret. `.dev.vars` is gitignored. Then start the local Worker in a second terminal:
-
-```powershell
-npm --prefix api run db:cloudflare-auth:local
-npm --prefix api run dev:cloudflare-auth
-```
-
-Do not post OAuth secrets in chat or commit `.dev.vars`. Local D1 data is separate from the remote Cloudflare D1 database.
+4. In **both** GitHub repositories, add the Worker origin (for example `https://simoouahbi-eco-auth.<account-subdomain>.workers.dev`) as the Actions repository variable `VITE_API_BASE_URL`, then rerun the GitHub Pages deployment workflow. This is a public API URL, not a secret.
 
 The Worker uses `SameSite=None; Secure` for the API-host session cookie so credentialed requests from GitHub Pages can send it. Browser third-party-cookie blocking can still prevent sign-in on `github.io`; the cookie belongs to the Worker host and is not expected to appear under the GitHub Pages host or in `document.cookie`. A custom frontend domain is needed for reliable same-site cookies if a browser blocks them.
 
