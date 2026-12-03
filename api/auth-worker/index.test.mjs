@@ -17,7 +17,8 @@ class FakeD1 {
       },
       first: async () => {
         if (query.includes('SELECT return_path FROM oauth_states')) {
-          return { return_path: '/0661619230.github.io/protectedUSERS_root_path_secure/' };
+          const state = this.statements.find(({ query: savedQuery }) => savedQuery.includes('INSERT INTO oauth_states'));
+          return { return_path: state?.values[1] ?? 'https://simoouahbighalinoa.github.io/protectedUSERS_root_path_secure/' };
         }
         if (query.includes('SELECT id FROM protected_users')) return { id: 'user-1' };
         if (query.includes('FROM protected_user_sessions s')) {
@@ -44,9 +45,15 @@ class FakeD1 {
 function makeEnv(overrides = {}) {
   return {
     AUTH_DB: new FakeD1(),
-    ALLOWED_ORIGINS: 'https://simoouahbighalinoa.github.io',
+    ALLOWED_ORIGINS: 'https://simoouahbighalinoa.github.io,https://noaouahbi.github.io,https://adamghaliouahbi.github.io',
+    ALLOWED_GITHUB_LOGINS: 'test-user',
     FRONTEND_URL: 'https://simoouahbighalinoa.github.io',
-    FRONTEND_PATHS: '/protectedUSERS_root_path_secure/,/0661619230.github.io/protectedUSERS_root_path_secure/',
+    FRONTEND_URLS: [
+      'https://simoouahbighalinoa.github.io/protectedUSERS_root_path_secure/',
+      'https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/',
+      'https://noaouahbi.github.io/protectedUSERS_root_path_secure/',
+      'https://adamghaliouahbi.github.io/protectedUSERS_root_path_secure/',
+    ].join(','),
     GITHUB_CLIENT_ID: 'test-client-id',
     GITHUB_CLIENT_SECRET: 'test-client-secret',
     GITHUB_CALLBACK_URL: 'https://simoouahbi-eco-auth.example.workers.dev/auth/github/callback',
@@ -57,7 +64,7 @@ function makeEnv(overrides = {}) {
 test('OAuth start stores a hashed state and sets a host-only HttpOnly cookie', async () => {
   const env = makeEnv();
   const response = await handleRequest(
-    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=%2F0661619230.github.io%2FprotectedUSERS_root_path_secure%2F'),
+    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=https%3A%2F%2Fsimoouahbighalinoa.github.io%2F0661619230.github.io%2FprotectedUSERS_root_path_secure%2F'),
     env,
   );
   const location = new URL(response.headers.get('Location'));
@@ -68,7 +75,7 @@ test('OAuth start stores a hashed state and sets a host-only HttpOnly cookie', a
   assert.equal(location.origin, 'https://github.com');
   assert.equal(location.pathname, '/login/oauth/authorize');
   assert.equal(location.searchParams.get('client_id'), 'test-client-id');
-  assert.equal(insert.values[1], '/0661619230.github.io/protectedUSERS_root_path_secure/');
+  assert.equal(insert.values[1], 'https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/');
   assert.match(insert.values[0], /^[a-f0-9]{64}$/);
   assert.match(cookie, /^eco_github_oauth_state=[A-Za-z0-9_-]+;/);
   assert.match(cookie, /HttpOnly/);
@@ -86,7 +93,7 @@ test('OAuth start rejects an external return URL and falls back to a known Pages
   );
   const insert = env.AUTH_DB.statements.find(({ query }) => query.includes('INSERT INTO oauth_states'));
 
-  assert.equal(insert.values[1], '/protectedUSERS_root_path_secure/');
+  assert.equal(insert.values[1], 'https://simoouahbighalinoa.github.io/protectedUSERS_root_path_secure/');
 });
 
 test('API preflight allows only the configured frontend origin and credentials', async () => {
@@ -105,6 +112,13 @@ test('API preflight allows only the configured frontend origin and credentials',
   assert.equal(allowed.headers.get('Access-Control-Allow-Credentials'), 'true');
   assert.equal(rejected.status, 403);
   assert.equal(rejected.headers.get('Access-Control-Allow-Origin'), null);
+
+  const familyOrigin = await handleRequest(new Request('https://auth.example.workers.dev/api/auth/me', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://noaouahbi.github.io' },
+  }), env);
+  assert.equal(familyOrigin.status, 204);
+  assert.equal(familyOrigin.headers.get('Access-Control-Allow-Origin'), 'https://noaouahbi.github.io');
 });
 
 test('health endpoint confirms the Worker is using D1', async () => {
@@ -117,7 +131,7 @@ test('health endpoint confirms the Worker is using D1', async () => {
 test('OAuth callback creates a hashed session and returns to the originating Pages path', async (context) => {
   const env = makeEnv();
   const start = await handleRequest(
-    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=%2F0661619230.github.io%2FprotectedUSERS_root_path_secure%2F'),
+    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=https%3A%2F%2Fsimoouahbighalinoa.github.io%2F0661619230.github.io%2FprotectedUSERS_root_path_secure%2F'),
     env,
   );
   const stateCookie = (start.headers.get('Set-Cookie') ?? '').match(/eco_github_oauth_state=([^;,]+)/)?.[1];
@@ -154,7 +168,7 @@ test('OAuth callback creates a hashed session and returns to the originating Pag
   const sessionInsert = env.AUTH_DB.statements.find(({ query }) => query.includes('INSERT INTO protected_user_sessions'));
 
   assert.equal(callback.status, 302);
-  assert.equal(new URL(callback.headers.get('Location')).pathname, '/0661619230.github.io/protectedUSERS_root_path_secure/');
+  assert.equal(new URL(callback.headers.get('Location')).href, 'https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/');
   assert.ok(sessionToken);
   assert.match(callbackCookies, /HttpOnly/);
   assert.match(callbackCookies, /SameSite=None/);
@@ -184,4 +198,42 @@ test('OAuth callback creates a hashed session and returns to the originating Pag
     createdAt: '2026-01-01T00:00:00.000Z',
     lastLoginAt: '2026-01-02T00:00:00.000Z',
   });
+});
+
+test('OAuth callback denies accounts outside the configured guardian allowlist', async (context) => {
+  const env = makeEnv({ ALLOWED_GITHUB_LOGINS: 'approved-guardian' });
+  const start = await handleRequest(
+    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=https%3A%2F%2Fnoaouahbi.github.io%2FprotectedUSERS_root_path_secure%2F'),
+    env,
+  );
+  const stateCookie = (start.headers.get('Set-Cookie') ?? '').match(/eco_github_oauth_state=([^;,]+)/)?.[1];
+  const state = new URL(start.headers.get('Location')).searchParams.get('state');
+
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = async (input) => {
+    if (String(input) === 'https://github.com/login/oauth/access_token') {
+      return Response.json({ access_token: 'temporary-test-access-token' });
+    }
+    return Response.json({
+      id: 12345,
+      login: 'test-user',
+      name: 'Test User',
+      email: null,
+      avatar_url: null,
+      html_url: 'https://github.com/test-user',
+    });
+  };
+
+  const response = await handleRequest(new Request(
+    `https://simoouahbi-eco-auth.example.workers.dev/auth/github/callback?code=one-time-code&state=${state}`,
+    { headers: { Cookie: `eco_github_oauth_state=${stateCookie}` } },
+  ), env);
+  const location = new URL(response.headers.get('Location'));
+
+  assert.equal(response.status, 302);
+  assert.equal(location.href, 'https://noaouahbi.github.io/protectedUSERS_root_path_secure/?auth=access_denied');
+  assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_users')), false);
 });

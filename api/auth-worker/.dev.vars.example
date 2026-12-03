@@ -1,6 +1,7 @@
 FRONTEND_URL=http://127.0.0.1:5196
-FRONTEND_PATHS=/protectedUSERS_root_path_secure/
+FRONTEND_URLS=http://127.0.0.1:5196/protectedUSERS_root_path_secure/
 ALLOWED_ORIGINS=http://127.0.0.1:5196
+ALLOWED_GITHUB_LOGINS=simoouahbiGHALINOA
 GITHUB_CLIENT_ID=replace-with-local-github-oauth-client-id
 GITHUB_CLIENT_SECRET=replace-with-local-github-oauth-client-secret
 GITHUB_CALLBACK_URL=http://127.0.0.1:8787/auth/github/callback

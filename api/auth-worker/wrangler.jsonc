@@ -17,8 +17,9 @@
   ],
   "vars": {
     "FRONTEND_URL": "https://simoouahbighalinoa.github.io",
-    "FRONTEND_PATHS": "/protectedUSERS_root_path_secure/,/0661619230.github.io/protectedUSERS_root_path_secure/",
-    "ALLOWED_ORIGINS": "https://simoouahbighalinoa.github.io",
+    "FRONTEND_URLS": "https://simoouahbighalinoa.github.io/protectedUSERS_root_path_secure/,https://simoouahbighalinoa.github.io/0661619230.github.io/protectedUSERS_root_path_secure/,https://noaouahbi.github.io/protectedUSERS_root_path_secure/,https://adamghaliouahbi.github.io/protectedUSERS_root_path_secure/",
+    "ALLOWED_ORIGINS": "https://simoouahbighalinoa.github.io,https://noaouahbi.github.io,https://adamghaliouahbi.github.io",
+    "ALLOWED_GITHUB_LOGINS": "simoouahbiGHALINOA",
     "GITHUB_CLIENT_ID": "Ov23li18J2Ey9iUapD5a",
     "GITHUB_CALLBACK_URL": "https://simoouahbi-eco-auth.simoouahbi-483.workers.dev/auth/github/callback"
   }

@@ -41,11 +41,13 @@ Production sign-in uses secure cross-site cookies when the frontend and API are 
 
 ## Free Cloudflare Workers + D1 option
 
-The separate `api/auth-worker` implementation provides GitHub sign-in, sessions, health, and profile-click endpoints using Cloudflare Workers and D1. It does not replace or alter the music-sync Worker configured by the repository's root `wrangler.jsonc`; deploy it with its own config. This Worker can serve both Pages URLs because they share the `simoouahbighalinoa.github.io` origin.
+The separate `api/auth-worker` implementation provides GitHub sign-in, sessions, health, and profile-click endpoints using Cloudflare Workers and D1. It does not replace or alter the music-sync Worker configured by the repository's root `wrangler.jsonc`; deploy it with its own config. `FRONTEND_URLS` allowlists the exact protected-page URLs for Simo, Noa, and Adam, while `ALLOWED_ORIGINS` allowlists their exact site origins for credentialed API requests. OAuth return URLs must match `FRONTEND_URLS`; arbitrary redirects are rejected.
 
 The D1 database starts empty. Existing user and click records in MongoDB or PostgreSQL are not copied automatically. Sessions are stored as SHA-256 token hashes; GitHub access tokens are used only for the profile request and are not persisted.
 
 The D1 database and schema have already been created in the connected Cloudflare account. The separate Worker is deployed at `https://simoouahbi-eco-auth.simoouahbi-483.workers.dev`; the music-sync Worker was not changed. The D1 binding ID is saved in `api/auth-worker/wrangler.jsonc`. Existing MongoDB/PostgreSQL user and click records are not automatically copied.
+
+The family Worker enforces `ALLOWED_GITHUB_LOGINS` before it stores a user or creates a session. Use only parent/guardian usernames; an empty allowlist denies sign-in.
 
 To finish production GitHub sign-in:
 
@@ -64,13 +66,13 @@ To finish production GitHub sign-in:
 
    Never put the GitHub Client Secret, cookies, or database credentials in the frontend or Git repository. The Client ID is public configuration; the Client Secret must remain a Cloudflare Worker secret.
 
-3. In **both** GitHub repositories, add this Actions repository variable and redeploy GitHub Pages:
+3. In the Simo, 0661619230, Noa, and Adam GitHub repositories, add this Actions repository variable and redeploy GitHub Pages:
 
    ```text
    VITE_API_BASE_URL=https://simoouahbi-eco-auth.simoouahbi-483.workers.dev
    ```
 
-   This is a public API URL, not a secret. The production CORS allowlist is the shared Pages origin `https://simoouahbighalinoa.github.io`; the profile and project Pages paths use that same origin.
+   This is a public API URL, not a secret.    The production CORS allowlist contains the Simo, Noa, and Adam origins. Their Pages builds must include `return_to` with the current protected-page URL so the Worker can safely send each guardian back to the site that started sign-in.
 
 ### Local development at port 5196
 
