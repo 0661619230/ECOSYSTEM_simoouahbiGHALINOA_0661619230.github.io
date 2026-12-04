@@ -243,3 +243,26 @@ test('OAuth callback lets a sibling sign into the son site and returns to that s
   assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_user_sessions')), true);
   assert.match(callback.headers.get('Set-Cookie') ?? '', /eco_protected_user_session=/);
 });
+
+test('OAuth access denial returns to the originating child site with an explicit status', async () => {
+  const env = makeEnv();
+  const daughterPage = 'https://khadijadaughter.github.io/protectedUSERS_root_path_secure/';
+  const start = await handleRequest(new Request(
+    `https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=${encodeURIComponent(daughterPage)}`,
+  ), env);
+  const state = new URL(start.headers.get('Location')).searchParams.get('state');
+  assert.ok(state);
+
+  const callback = await handleRequest(new Request(
+    `https://simoouahbi-eco-auth.example.workers.dev/auth/github/callback?error=access_denied&state=${state}`,
+    { headers: { Cookie: `eco_github_oauth_state=${state}` } },
+  ), env);
+  const location = new URL(callback.headers.get('Location'));
+
+  assert.equal(callback.status, 302);
+  assert.equal(location.origin, 'https://khadijadaughter.github.io');
+  assert.equal(location.pathname, '/protectedUSERS_root_path_secure/');
+  assert.equal(location.searchParams.get('auth'), 'access_denied');
+  assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_users')), false);
+  assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_user_sessions')), false);
+});

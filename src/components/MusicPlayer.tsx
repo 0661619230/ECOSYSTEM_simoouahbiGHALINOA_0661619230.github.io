@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Disc3, Music2, Pause, Play, Plus, Share2, Shuffle, SkipBack, SkipForward, Trash2, Upload, Volume2, X } from 'lucide-react';
+import { Music2, Pause, Play, Plus, Share2, Shuffle, SkipBack, SkipForward, Square, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { PUBLIC_PLAYLIST } from '../music/playlist';
 import { addDeviceTracks, chooseAudioFiles, readDeviceTracks, removeDeviceTrack, type StoredDeviceTrack } from '../music/library';
 import {
   connectMusicSync,
+  createAdditionalDeviceCode,
   createMusicSyncClientId,
   createMusicSyncCode,
+  getMusicSyncCode,
   isMusicSyncAudioUrl,
   isMusicSyncConfigured,
   parseMusicSyncCode,
@@ -18,6 +20,19 @@ import {
 
 const PLAYER_KEY = 'eco-starter:player';
 const PRIVATE_URLS_KEY = 'eco-starter:private-urls';
+const RECORD_LOGO_COLOR_KEY = 'eco-starter:record-logo-color';
+const RECORD_LOGO_COLORS = ['violet', 'amber', 'brown', 'coral', 'cyan', 'emerald', 'gold', 'indigo', 'lavender', 'lime', 'magenta', 'mint', 'navy', 'rose', 'sky'] as const;
+type RecordLogoColor = typeof RECORD_LOGO_COLORS[number];
+const DEFAULT_RECORD_LOGO_COLOR: RecordLogoColor = 'magenta';
+
+function readRecordLogoColor(defaultColor: RecordLogoColor): RecordLogoColor {
+  try {
+    const saved = window.localStorage.getItem(RECORD_LOGO_COLOR_KEY);
+    return RECORD_LOGO_COLORS.find((color) => color === saved) ?? defaultColor;
+  } catch {
+    return defaultColor;
+  }
+}
 
 interface PlayerTrack {
   id: string;
@@ -40,7 +55,7 @@ interface PrivateUrlTrack {
   audioUrl: string;
 }
 
-interface AudioEnhancerGraph {
+interface AudioPowerGraph {
   context: AudioContext;
   source: MediaElementAudioSourceNode;
   gain: GainNode;
@@ -61,6 +76,68 @@ function canEnhanceTrack(track: PlayerTrack | undefined) {
   } catch {
     return false;
   }
+}
+
+function createAudioPowerGraph(element: HTMLAudioElement, gainLevel: number, bassLevel: number): AudioPowerGraph {
+  const context = new AudioContext();
+  let source: MediaElementAudioSourceNode | null = null;
+  const boost = Math.max(0, Math.min(1, (gainLevel - 1) / 9));
+  try {
+    source = context.createMediaElementSource(element);
+    const bass = context.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = 110;
+    bass.gain.value = bassLevel;
+    const clarity = context.createBiquadFilter();
+    clarity.type = 'peaking';
+    clarity.frequency.value = 2800;
+    clarity.Q.value = 0.9;
+    clarity.gain.value = 2 * boost;
+    const highShelf = context.createBiquadFilter();
+    highShelf.type = 'highshelf';
+    highShelf.frequency.value = 7500;
+    highShelf.gain.value = boost;
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -18 * boost;
+    compressor.knee.value = 12 * boost;
+    compressor.ratio.value = 1 + 5 * boost;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.25;
+    const gain = context.createGain();
+    gain.gain.value = gainLevel;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -1.5 * boost;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 1 + 19 * boost;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.08;
+    source.connect(bass);
+    bass.connect(clarity);
+    clarity.connect(highShelf);
+    highShelf.connect(compressor);
+    compressor.connect(gain);
+    gain.connect(limiter);
+    limiter.connect(context.destination);
+    return { context, source, gain, bass, clarity, highShelf, compressor, limiter };
+  } catch (error) {
+    if (source) source.disconnect();
+    void context.close();
+    throw error;
+  }
+}
+
+function updateAudioPowerGraph(graph: AudioPowerGraph, gainLevel: number, bassLevel: number) {
+  const boost = Math.max(0, Math.min(1, (gainLevel - 1) / 9));
+  const now = graph.context.currentTime;
+  graph.gain.gain.setTargetAtTime(gainLevel, now, 0.04);
+  graph.bass.gain.setTargetAtTime(bassLevel, now, 0.04);
+  graph.clarity.gain.setTargetAtTime(2 * boost, now, 0.04);
+  graph.highShelf.gain.setTargetAtTime(boost, now, 0.04);
+  graph.compressor.threshold.setTargetAtTime(-18 * boost, now, 0.04);
+  graph.compressor.knee.setTargetAtTime(12 * boost, now, 0.04);
+  graph.compressor.ratio.setTargetAtTime(1 + 5 * boost, now, 0.04);
+  graph.limiter.threshold.setTargetAtTime(-1.5 * boost, now, 0.04);
+  graph.limiter.ratio.setTargetAtTime(1 + 19 * boost, now, 0.04);
 }
 
 function readSavedPlayer(): SavedPlayer | null {
@@ -111,6 +188,10 @@ function hasAudibleVideo() {
 }
 
 export default function MusicPlayer() {
+  return <ConfiguredMusicPlayer />;
+}
+
+function ConfiguredMusicPlayer() {
   const audio = useRef<HTMLAudioElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const restoredTime = useRef(0);
@@ -121,7 +202,7 @@ export default function MusicPlayer() {
   const playTrackRef = useRef<() => void>(() => {});
   const pausedByVideoRef = useRef(false);
   const activeTrackRef = useRef<PlayerTrack | undefined>(undefined);
-  const audioEnhancer = useRef<AudioEnhancerGraph | null>(null);
+  const audioPower = useRef<AudioPowerGraph | null>(null);
   const objectUrls = useRef(new Set<string>());
   const lastSavedSecond = useRef(-1);
   const [deviceTracks, setDeviceTracks] = useState<(StoredDeviceTrack & { src: string })[]>([]);
@@ -129,24 +210,53 @@ export default function MusicPlayer() {
   const [sharedTracks, setSharedTracks] = useState<MusicSyncLibraryTrack[]>([]);
   const [activeId, setActiveId] = useState('');
   const [isPlaying, setIsPlaying] = useState(false);
+  const [recordLogoColor, setRecordLogoColor] = useState<RecordLogoColor>(() => readRecordLogoColor(DEFAULT_RECORD_LOGO_COLOR));
   const [isReady, setIsReady] = useState(false);
   const [needsResume, setNeedsResume] = useState(false);
   const [volumePercent, setVolumePercent] = useState(100);
-  const [isShuffleEnabled, setIsShuffleEnabled] = useState(false);
-  const [useNativePlayback, setUseNativePlayback] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeLibraryTab, setActiveLibraryTab] = useState<'playlist' | 'add' | 'share'>('playlist');
+  const [isMuted, setIsMuted] = useState(false);
   const [syncPairing, setSyncPairing] = useState<MusicSyncPairing | null>(readMusicSyncCode);
   const [pendingPairing, setPendingPairing] = useState<MusicSyncPairing | null>(null);
   const [syncCodeInput, setSyncCodeInput] = useState('');
-  const [syncConnectionStatus, setSyncConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'unconfigured'>('unconfigured');
+  const [additionalDeviceCode, setAdditionalDeviceCode] = useState('');
+  const [syncConnectionStatus, setSyncConnectionStatus] = useState<'unconfigured' | 'connecting' | 'connected' | 'disconnected'>('unconfigured');
   const [syncUploadStatus, setSyncUploadStatus] = useState<'idle' | 'uploading' | 'ready' | 'error'>('idle');
+  const [syncStateReady, setSyncStateReady] = useState(false);
+  const [syncClientId] = useState(createMusicSyncClientId);
+  const syncConnection = useRef<MusicSyncConnection | null>(null);
+
+  useEffect(() => {
+    const openMusicLibrary = () => {
+      setIsOpen(true);
+      if (musicTutorialSeen.current) return;
+      try {
+        if (window.localStorage.getItem('eco-starter:music-tutorial-v1')) {
+          musicTutorialSeen.current = true;
+          return;
+        }
+        window.localStorage.setItem('eco-starter:music-tutorial-v1', 'seen');
+      } catch {
+        // Keep the tutorial available for this visit when browser storage is disabled.
+      }
+      musicTutorialSeen.current = true;
+      setShowMusicTutorial(true);
+    };
+    window.addEventListener('eco:open-music-library', openMusicLibrary);
+    return () => window.removeEventListener('eco:open-music-library', openMusicLibrary);
+  }, []);
+  const syncLeaderRef = useRef(false);
+  const syncOwnerRef = useRef<string | null>(null);
+  const playFromSyncRef = useRef<() => void>(() => {});
+  const [useNativePlayback, setUseNativePlayback] = useState(false);
+  const [isShuffleEnabled, setIsShuffleEnabled] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeLibraryTab, setActiveLibraryTab] = useState<'playlist' | 'add' | 'share'>('playlist');
+  const [showMusicTutorial, setShowMusicTutorial] = useState(false);
+  const musicTutorialSeen = useRef(false);
   const [message, setMessage] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
   const [urlValue, setUrlValue] = useState('');
   const [progress, setProgress] = useState(0);
-  const [syncClientId] = useState(createMusicSyncClientId);
-  const syncConnection = useRef<MusicSyncConnection | null>(null);
 
   const tracks = useMemo<PlayerTrack[]>(() => [
     ...PUBLIC_PLAYLIST.map((track) => ({ ...track, src: track.audioUrl, kind: 'public' as const })),
@@ -164,6 +274,19 @@ export default function MusicPlayer() {
   const volumeGain = 1 + volumeBoost * 9;
   const volumeBass = volumeBoost * 18;
   activeTrackRef.current = activeTrack;
+  const handleRecordLogoColorChange = (value: string) => {
+    const color = RECORD_LOGO_COLORS.find((option) => option === value);
+    if (!color) {
+      setMessage('Choose a valid logo color.');
+      return;
+    }
+    setRecordLogoColor(color);
+    try {
+      window.localStorage.setItem(RECORD_LOGO_COLOR_KEY, color);
+    } catch {
+      setMessage('Your browser could not save the logo color.');
+    }
+  };
 
   const switchToNativePlayback = useCallback(() => {
     const element = audio.current;
@@ -191,96 +314,40 @@ export default function MusicPlayer() {
 
   const enableAudioEnhancement = useCallback((gainLevel = volumeGain, bassLevel = volumeBass) => {
     const element = audio.current;
-    if (!element || !activeTrack) return false;
-    if (useNativePlayback) return false;
+    if (!element || !activeTrack || useNativePlayback) return false;
     if (!canEnhanceTrack(activeTrack)) {
       setMessage('Volume boost is unavailable for this track; standard volume is available.');
       return false;
     }
-    let context: AudioContext | null = null;
-    let source: MediaElementAudioSourceNode | null = null;
     try {
-      let graph = audioEnhancer.current;
+      let graph = audioPower.current;
       if (!graph) {
-        const audioContext = new AudioContext();
-        context = audioContext;
-        const mediaSource = audioContext.createMediaElementSource(element);
-        source = mediaSource;
-        const lowShelf = audioContext.createBiquadFilter();
-        lowShelf.type = 'lowshelf';
-        lowShelf.frequency.value = 110;
-        lowShelf.gain.value = bassLevel;
-        const clarity = audioContext.createBiquadFilter();
-        clarity.type = 'peaking';
-        clarity.frequency.value = 2800;
-        clarity.Q.value = 0.9;
-        clarity.gain.value = 2;
-        const highShelf = audioContext.createBiquadFilter();
-        highShelf.type = 'highshelf';
-        highShelf.frequency.value = 7500;
-        highShelf.gain.value = 1;
-        const compressor = audioContext.createDynamicsCompressor();
-        compressor.threshold.value = -18;
-        compressor.knee.value = 12;
-        compressor.ratio.value = 6;
-        compressor.attack.value = 0.003;
-        compressor.release.value = 0.25;
-        const gain = audioContext.createGain();
-        gain.gain.value = gainLevel;
-        const limiter = audioContext.createDynamicsCompressor();
-        limiter.threshold.value = -1.5;
-        limiter.knee.value = 0;
-        limiter.ratio.value = 20;
-        limiter.attack.value = 0.001;
-        limiter.release.value = 0.08;
-        mediaSource.connect(lowShelf);
-        lowShelf.connect(clarity);
-        clarity.connect(highShelf);
-        highShelf.connect(compressor);
-        compressor.connect(gain);
-        gain.connect(limiter);
-        limiter.connect(audioContext.destination);
-        graph = { context: audioContext, source: mediaSource, gain, bass: lowShelf, clarity, highShelf, compressor, limiter };
-        audioEnhancer.current = graph;
-        audioContext.addEventListener('statechange', () => {
-          if (audioContext.state !== 'running' && audioContext.state !== 'closed' && !element.paused && document.visibilityState === 'visible') {
-            void audioContext.resume().then(() => {
-              if (audioContext.state !== 'running') switchToNativePlayback();
+        graph = createAudioPowerGraph(element, gainLevel, bassLevel);
+        audioPower.current = graph;
+        const context = graph.context;
+        context.addEventListener('statechange', () => {
+          if (context.state !== 'running' && context.state !== 'closed' && !element.paused && document.visibilityState === 'visible') {
+            void context.resume().then(() => {
+              if (context.state !== 'running') switchToNativePlayback();
             }).catch(switchToNativePlayback);
           }
         });
       }
-      if (!graph) throw new Error('The audio processing graph could not be created.');
-      const boost = Math.max(0, Math.min(1, (gainLevel - 1) / 9));
-      const now = graph.context.currentTime;
-      graph.gain.gain.setTargetAtTime(gainLevel, now, 0.04);
-      graph.bass.gain.setTargetAtTime(bassLevel, now, 0.04);
-      graph.clarity.gain.setTargetAtTime(2 * boost, now, 0.04);
-      graph.highShelf.gain.setTargetAtTime(boost, now, 0.04);
-      graph.compressor.threshold.setTargetAtTime(-18 * boost, now, 0.04);
-      graph.compressor.knee.setTargetAtTime(12 * boost, now, 0.04);
-      graph.compressor.ratio.setTargetAtTime(1 + 5 * boost, now, 0.04);
-      graph.limiter.threshold.setTargetAtTime(-1.5 * boost, now, 0.04);
-      graph.limiter.ratio.setTargetAtTime(1 + 19 * boost, now, 0.04);
-      const graphContext = graph.context;
-      if (graphContext.state !== 'running') {
-        void graphContext.resume().then(() => {
-          if (graphContext.state !== 'running') switchToNativePlayback();
+      updateAudioPowerGraph(graph, gainLevel, bassLevel);
+      const context = graph.context;
+      if (context.state !== 'running') {
+        void context.resume().then(() => {
+          if (context.state !== 'running') switchToNativePlayback();
         }).catch(switchToNativePlayback);
       }
       setMessage('');
       return true;
     } catch {
-      const graph = audioEnhancer.current;
+      const graph = audioPower.current;
       if (graph) {
         graph.source.disconnect();
         void graph.context.close();
-        audioEnhancer.current = null;
-      } else if (source) {
-        source.disconnect();
-      }
-      if (context) {
-        void context.close();
+        audioPower.current = null;
       }
       switchToNativePlayback();
       return false;
@@ -295,19 +362,32 @@ export default function MusicPlayer() {
 
   useEffect(() => {
     if (audioProcessingEnabled) return;
-    const graph = audioEnhancer.current;
+    const graph = audioPower.current;
     if (!graph) return;
     graph.source.disconnect();
-    audioEnhancer.current = null;
+    audioPower.current = null;
     void graph.context.close();
   }, [audioProcessingEnabled]);
 
+  useEffect(() => {
+    const element = audio.current;
+    if (!element) return;
+    element.volume = Math.min(volumePercent, 100) / 100;
+    element.muted = isMuted;
+    if (!syncLeaderRef.current) return;
+    if (volumePercent > 100 && audioProcessingEnabled) {
+      enableAudioEnhancement(volumeGain, volumeBass);
+    } else if (audioPower.current) {
+      enableAudioEnhancement(1, 0);
+    }
+  }, [audioProcessingEnabled, enableAudioEnhancement, isMuted, volumeBass, volumeGain, volumePercent]);
+
   useEffect(() => () => {
-    const graph = audioEnhancer.current;
+    const graph = audioPower.current;
     if (!graph) return;
     graph.source.disconnect();
     void graph.context.close();
-    audioEnhancer.current = null;
+    audioPower.current = null;
   }, []);
 
   useEffect(() => {
@@ -418,13 +498,35 @@ export default function MusicPlayer() {
     selectTrack(nextIndex, continuePlaying);
   }, [activeIndex, isShuffleEnabled, selectTrack, tracks.length]);
 
-  const play = useCallback(async (enhance = false) => {
+  const play = useCallback(async (enhance = false, fromSync = false) => {
     const element = audio.current;
     if (!element || !activeTrack) return;
     if (hasAudibleVideo()) {
       pausedByVideoRef.current = true;
       setMessage('Music paused while a video has sound. Mute or pause the video to resume music.');
       return;
+    }
+    if (syncPairing && isMusicSyncConfigured()) {
+      const connection = syncConnection.current;
+      if (!connection) {
+        setMessage('Connecting to shared music controls. Try again when sync is connected.');
+        return;
+      }
+      if (!syncLeaderRef.current) {
+        try {
+          const lease = await connection.lease('acquire');
+          if (!lease.granted) {
+            syncOwnerRef.current = lease.ownerClientId;
+            setMessage('Music is already active in another client on this device. Use the controls here to control all paired players.');
+            return;
+          }
+          syncLeaderRef.current = true;
+          syncOwnerRef.current = syncClientId;
+        } catch (error) {
+          setMessage(error instanceof Error ? `Music sync could not acquire playback: ${error.message}` : 'Music sync could not acquire playback.');
+          return;
+        }
+      }
     }
     if (enhance && volumePercent > 100 && enhancementSupported && !useNativePlayback) {
       playAfterLoad.current = true;
@@ -473,6 +575,11 @@ export default function MusicPlayer() {
       setIsPlaying(true);
       setNeedsResume(false);
       setMessage('');
+      if (!fromSync && syncConnection.current) {
+        void syncConnection.current.sendCommand({ type: 'play' }).catch((error: unknown) => {
+          setMessage(error instanceof Error ? `Music sync could not broadcast playback: ${error.message}` : 'Music sync could not broadcast playback.');
+        });
+      }
     } catch (error) {
       const autoplayBlocked = error instanceof Error && error.name === 'NotAllowedError';
       const sharedPlaybackError = element.error?.code === 2
@@ -488,93 +595,97 @@ export default function MusicPlayer() {
         : activeTrack.kind === 'shared'
           ? sharedPlaybackError
           : 'This track could not be played. Check that the audio file or URL is available.');
+      if (syncLeaderRef.current && syncConnection.current) {
+        syncLeaderRef.current = false;
+        syncOwnerRef.current = null;
+        void syncConnection.current.lease('release').catch(() => {
+          setMessage('Playback failed and its sync lock could not be released yet.');
+        });
+      }
     }
-  }, [activeTrack, enableAudioEnhancement, enhancementSupported, useNativePlayback, volumePercent]);
+  }, [activeTrack, enableAudioEnhancement, enhancementSupported, syncClientId, syncPairing, useNativePlayback, volumePercent]);
   playTrackRef.current = () => { void play(true); };
-
-  const pairMusicSync = (code: string) => {
-    const pairing = parseMusicSyncCode(code);
-    if (!pairing) {
-      setMessage('That pairing code is not valid. Copy the full code from the other site.');
-      return;
-    }
-    setPendingPairing(pairing);
-  };
-
-  const confirmSyncPairing = () => {
-    const pairing = pendingPairing;
-    if (!pairing) return;
-    try {
-      saveMusicSyncCode(pairing);
-      setSyncPairing(pairing);
-      setSyncCodeInput('');
-      setPendingPairing(null);
-      setMessage('Pairing saved. Connecting to the shared music room…');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'This browser could not save the pairing code.');
-    }
-  };
-
-  const createMusicRoom = () => {
-    const code = createMusicSyncCode();
-    pairMusicSync(code);
-  };
-
-  const copyMusicSyncCode = async () => {
-    if (!syncPairing) return;
-    try {
-      await navigator.clipboard.writeText(`${syncPairing.roomId}.${syncPairing.deviceId}`);
-      setMessage('Pairing code copied. Paste it into the other site.');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'The pairing code could not be copied. Select and copy it manually.');
-    }
-  };
-
-  const disconnectMusicSync = () => {
-    try {
-      saveMusicSyncCode(null);
-      setSyncPairing(null);
-      setSharedTracks([]);
-      setSyncCodeInput('');
-      setMessage('This browser is disconnected. Tracks already shared remain in the room.');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'This browser could not disconnect from the music room.');
-    }
-  };
+  playFromSyncRef.current = () => { void play(true, true); };
 
   useEffect(() => {
     if (!syncPairing) {
-      syncConnection.current?.close();
       syncConnection.current = null;
+      syncLeaderRef.current = false;
+      syncOwnerRef.current = null;
       setSyncConnectionStatus(isMusicSyncConfigured() ? 'disconnected' : 'unconfigured');
-      setSharedTracks([]);
+      setSyncStateReady(false);
+      return;
+    }
+    if (!isMusicSyncConfigured()) {
+      setSyncConnectionStatus('unconfigured');
+      setSyncStateReady(false);
+      setMessage('Pairing is saved, but the shared music relay is not configured in this site build.');
       return;
     }
 
     setSyncConnectionStatus('connecting');
+    setSyncStateReady(false);
     const connection = connectMusicSync(syncPairing, syncClientId, {
-      onCommand: () => {},
-      onOwner: () => {},
-      onState: () => {},
-      onLibraryChange: () => {
-        const activeConnection = syncConnection.current;
-        if (activeConnection) {
-          void activeConnection.readLibrary().then(setSharedTracks).catch((error: unknown) => {
-            setMessage(error instanceof Error ? error.message : 'The shared library could not be refreshed.');
+      onConnectionChange: (connected) => {
+        setSyncConnectionStatus(connected ? 'connected' : 'disconnected');
+        if (connected) {
+          void syncConnection.current?.readLibrary().then(setSharedTracks).catch((error: unknown) => {
+            setMessage(error instanceof Error ? `The shared library could not be loaded: ${error.message}` : 'The shared library could not be loaded.');
           });
         }
       },
-      onConnectionChange: (connected) => setSyncConnectionStatus(connected ? 'connected' : 'disconnected'),
+      onState: (state) => {
+        setVolumePercent(state.volumePercent);
+        setIsMuted(state.muted);
+        setIsPlaying(state.playing);
+        setSyncStateReady(true);
+      },
+      onLibraryChange: () => {
+        void syncConnection.current?.readLibrary().then(setSharedTracks).catch((error: unknown) => {
+          setMessage(error instanceof Error ? `The shared library could not be refreshed: ${error.message}` : 'The shared library could not be refreshed.');
+        });
+      },
+      onOwner: (ownerClientId) => {
+        syncOwnerRef.current = ownerClientId;
+        syncLeaderRef.current = ownerClientId === syncClientId;
+        if (ownerClientId && ownerClientId !== syncClientId && audio.current && !audio.current.paused) {
+          audio.current.pause();
+          setIsPlaying(false);
+          setMessage('Another paired client is playing music on this device.');
+        }
+      },
+      onCommand: (command) => {
+        if (command.type === 'play') {
+          if (!syncOwnerRef.current || syncOwnerRef.current === syncClientId) playFromSyncRef.current();
+        } else if (command.type === 'pause') {
+          if (syncLeaderRef.current && audio.current) audio.current.pause();
+          setIsPlaying(false);
+        } else if (command.type === 'mute') {
+          setIsMuted(true);
+          if (syncLeaderRef.current && audio.current) audio.current.muted = true;
+        } else if (command.type === 'unmute') {
+          setIsMuted(false);
+          if (syncLeaderRef.current && audio.current) audio.current.muted = false;
+        } else if (command.type === 'volume') {
+          setVolumePercent(command.value);
+        }
+      },
       onError: setMessage,
     });
     if (!connection) {
       setSyncConnectionStatus('unconfigured');
-      setMessage('Shared music is not configured on this site.');
       return;
     }
     syncConnection.current = connection;
     return () => {
       connection.close();
+      if (syncLeaderRef.current) {
+        syncLeaderRef.current = false;
+        syncOwnerRef.current = null;
+        void connection.lease('release').catch(() => {
+          setMessage('The music sync lease will expire automatically after this client closes.');
+        });
+      }
       if (syncConnection.current === connection) syncConnection.current = null;
     };
   }, [syncClientId, syncPairing]);
@@ -609,10 +720,33 @@ export default function MusicPlayer() {
     }).catch((error: unknown) => {
       if (!active) return;
       setSyncUploadStatus(hasImportedFiles ? 'error' : 'idle');
-      setMessage(error instanceof Error ? error.message : 'Your saved music could not be shared.');
+      setMessage(error instanceof Error ? `The library could not be shared: ${error.message}` : 'The library could not be shared.');
     });
     return () => { active = false; };
-  }, [deviceTracks, privateUrls, syncConnectionStatus]);
+  }, [deviceTracks, privateUrls, syncConnectionStatus, syncPairing]);
+
+  useEffect(() => {
+    const connection = syncConnection.current;
+    if (!connection || syncConnectionStatus !== 'connected') return;
+    const heartbeat = window.setInterval(() => {
+      if (!syncLeaderRef.current) return;
+      void connection.lease('heartbeat').then((lease) => {
+        if (lease.granted) return;
+        syncLeaderRef.current = false;
+        syncOwnerRef.current = lease.ownerClientId;
+        audio.current?.pause();
+        setIsPlaying(false);
+        setMessage('This player lost its sync lock and has paused to prevent duplicate music.');
+      }).catch((error: unknown) => {
+        syncLeaderRef.current = false;
+        syncOwnerRef.current = null;
+        audio.current?.pause();
+        setIsPlaying(false);
+        setMessage(error instanceof Error ? `Music sync was lost; playback paused: ${error.message}` : 'Music sync was lost; playback paused.');
+      });
+    }, 3000);
+    return () => window.clearInterval(heartbeat);
+  }, [syncConnectionStatus, syncPairing]);
 
   useEffect(() => {
     const synchronizeAudio = () => {
@@ -647,12 +781,13 @@ export default function MusicPlayer() {
   }, []);
 
   useEffect(() => {
-    if (!isReady || !activeTrack || !shouldAutoplayOnLoad.current) return;
+    if (!isReady || !activeTrack || !shouldAutoplayOnLoad.current ||
+      (syncPairing && isMusicSyncConfigured() && (!syncStateReady || syncConnectionStatus !== 'connected'))) return;
     const restored = tracks.find((track) => track.id === restoredTrack.current);
     if (restored && restored.id !== activeTrack.id) return;
     shouldAutoplayOnLoad.current = false;
     void play();
-  }, [activeTrack, isReady, play, tracks]);
+  }, [activeTrack, isReady, play, syncConnectionStatus, syncPairing, syncStateReady, tracks]);
 
   useEffect(() => {
     const resumeAfterInteraction = (event: PointerEvent) => {
@@ -664,6 +799,80 @@ export default function MusicPlayer() {
     window.addEventListener('pointerdown', resumeAfterInteraction, { once: true });
     return () => window.removeEventListener('pointerdown', resumeAfterInteraction);
   }, [enableAudioEnhancement, enhancementSupported, needsResume, volumePercent]);
+
+  const saveSyncPairing = (code: string) => {
+    const pairing = parseMusicSyncCode(code);
+    if (!pairing) {
+      setMessage('Enter a valid pairing code copied from another client on this device.');
+      return;
+    }
+    setPendingPairing(pairing);
+  };
+
+  const confirmSyncPairing = () => {
+    const pairing = pendingPairing;
+    if (!pairing) return;
+    try {
+      saveMusicSyncCode(pairing);
+      setSyncPairing(pairing);
+      setSyncCodeInput(getMusicSyncCode(pairing));
+      setAdditionalDeviceCode('');
+      setPendingPairing(null);
+      setMessage('This client is paired. Repeat with the same code on other sites on this device.');
+    } catch (error) {
+      setMessage(error instanceof Error ? `The pairing code could not be saved: ${error.message}` : 'The pairing code could not be saved.');
+    }
+  };
+
+  const generateSyncPairing = () => {
+    const code = createMusicSyncCode();
+    setSyncCodeInput(code);
+    saveSyncPairing(code);
+  };
+
+  const sendSyncCommand = (command: { type: 'play' | 'pause' | 'mute' | 'unmute' | 'volume'; value?: number }) => {
+    const connection = syncConnection.current;
+    if (!connection) return;
+    void connection.sendCommand(command).catch((error: unknown) => {
+      setMessage(error instanceof Error ? `The shared music control failed: ${error.message}` : 'The shared music control failed.');
+    });
+  };
+
+  const copyText = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setMessage('Pairing code copied.');
+    } catch (error) {
+      setMessage(error instanceof Error ? `Could not copy the pairing code: ${error.message}` : 'Could not copy the pairing code.');
+    }
+  };
+
+  const createDevicePairing = () => {
+    if (!syncPairing) return;
+    setAdditionalDeviceCode(createAdditionalDeviceCode(syncPairing));
+  };
+
+  const disconnectSync = () => {
+    const connection = syncConnection.current;
+    if (syncLeaderRef.current && connection) {
+      void connection.lease('release').catch((error: unknown) => {
+        setMessage(error instanceof Error ? `The sync lock could not be released: ${error.message}` : 'The sync lock could not be released.');
+      });
+    }
+    syncLeaderRef.current = false;
+    syncOwnerRef.current = null;
+    audio.current?.pause();
+    try {
+      saveMusicSyncCode(null);
+      setSyncPairing(null);
+      setSharedTracks([]);
+      setSyncCodeInput('');
+      setAdditionalDeviceCode('');
+      setIsPlaying(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? `Could not remove pairing: ${error.message}` : 'Could not remove pairing.');
+    }
+  };
 
   const savePrivateUrls = (next: PrivateUrlTrack[]) => {
     try {
@@ -735,7 +944,6 @@ export default function MusicPlayer() {
   const deleteTrack = async (track: PlayerTrack) => {
     try {
       if (track.kind === 'device') {
-        if (syncConnection.current) await syncConnection.current.deleteTrack(track.id);
         await removeDeviceTrack(track.id);
         const removed = deviceTracks.find((item) => item.id === track.id);
         if (removed) {
@@ -744,13 +952,11 @@ export default function MusicPlayer() {
         }
         setDeviceTracks((current) => current.filter((item) => item.id !== track.id));
       } else if (track.kind === 'private-url') {
-        if (syncConnection.current) await syncConnection.current.deleteTrack(track.id);
         savePrivateUrls(privateUrls.filter((item) => item.id !== track.id));
-      } else if (track.kind === 'shared') {
-        const connection = syncConnection.current;
-        if (!connection) throw new Error('Connect to the shared music room before removing a shared track.');
-        await connection.deleteTrack(track.id);
-        setSharedTracks(await connection.readLibrary());
+      }
+      if (syncConnection.current && track.kind !== 'public') {
+        await syncConnection.current.deleteTrack(track.id);
+        setSharedTracks((current) => current.filter((item) => item.id !== track.id));
       }
       if (track.id === activeId) {
         const nextTracks = tracks.filter((item) => item.id !== track.id);
@@ -762,6 +968,10 @@ export default function MusicPlayer() {
   };
 
   const togglePlayback = () => {
+    if (syncConnection.current) {
+      sendSyncCommand({ type: isPlaying ? 'pause' : 'play' });
+      return;
+    }
     if (!audio.current) return;
     if (isPlaying) {
       if (activeTrack) {
@@ -774,7 +984,43 @@ export default function MusicPlayer() {
       audio.current.pause();
       return;
     }
-    void play();
+    void play(true);
+  };
+
+  const stopPlayback = () => {
+    const element = audio.current;
+    if (syncConnection.current) {
+      sendSyncCommand({ type: 'pause' });
+      if (syncLeaderRef.current) {
+        syncLeaderRef.current = false;
+        syncOwnerRef.current = null;
+        void syncConnection.current.lease('release').catch((error: unknown) => {
+          setMessage(error instanceof Error ? `The sync lock could not be released: ${error.message}` : 'The sync lock could not be released.');
+        });
+      }
+    }
+    if (!element) return;
+    pausedByVideoRef.current = false;
+    playAfterLoad.current = false;
+    element.pause();
+    setIsPlaying(false);
+    setProgress(0);
+    setNeedsResume(false);
+    lastSavedSecond.current = -1;
+    try {
+      if (element.readyState > 0) element.currentTime = 0;
+      if (activeTrack) savePlayer(activeTrack.id, 0, false);
+      setMessage('');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Playback could not be stopped.');
+    }
+  };
+
+  const toggleMute = () => {
+    const muted = !isMuted;
+    setIsMuted(muted);
+    if (audio.current) audio.current.muted = muted;
+    if (syncConnection.current) sendSyncCommand({ type: muted ? 'mute' : 'unmute' });
   };
 
   const onTimeUpdate = () => {
@@ -794,7 +1040,7 @@ export default function MusicPlayer() {
   return (
     <div className="music-player" id="listen">
       <audio
-        key={audioProcessingEnabled ? 'enhanced-track' : 'direct-track'}
+        key={audioProcessingEnabled ? 'power-audio' : 'native-audio'}
         ref={audio}
         crossOrigin={activeTrack && isMusicSyncAudioUrl(activeTrack.src) ? 'anonymous' : undefined}
         loop={tracks.length === 1}
@@ -821,9 +1067,34 @@ export default function MusicPlayer() {
       />
       {isOpen && (
         <section className="playlist-popover" aria-label="Music library">
+          {showMusicTutorial && (
+            <div className="music-tutorial" role="dialog" aria-labelledby="music-tutorial-title">
+              <style>{`.music-tutorial { display: grid; gap: 0.65rem; margin-bottom: 0.8rem; padding: 0.9rem; border: 1px solid var(--accent-border); border-radius: 0.7rem; background: var(--bg-raised, rgba(11, 13, 19, 0.98)); } .music-tutorial h3, .music-tutorial p { margin: 0; } .music-tutorial-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; } .music-tutorial-skip { justify-self: start; padding: 0.25rem 0; border: 0; background: transparent; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }`}</style>
+              <h3 id="music-tutorial-title">Listen together</h3>
+              <p>Create a room or enter a friend's pairing code in Share/connect first, then add music you have permission to share.</p>
+              <div className="music-tutorial-actions">
+                <button type="button" className="secondary-button" onClick={() => {
+                  setActiveLibraryTab('add');
+                  setShowMusicTutorial(false);
+                }}>Add music to share</button>
+                <button type="button" className="secondary-button" onClick={() => {
+                  setActiveLibraryTab('share');
+                  setShowMusicTutorial(false);
+                }}>Enter a friend's pairing code</button>
+              </div>
+              <button type="button" className="music-tutorial-skip" onClick={() => setShowMusicTutorial(false)}>Skip tutorial</button>
+            </div>
+          )}
           <div className="playlist-heading">
             <div>
+              <span className="eyebrow">YOUR LISTENING SPACE</span>
               <h2>Music library</h2>
+              <label className="record-color-picker">
+                <span>Logo color</span>
+                <select value={recordLogoColor} onChange={(event) => handleRecordLogoColorChange(event.currentTarget.value)}>
+                  {RECORD_LOGO_COLORS.map((color) => <option key={color} value={color}>{color[0].toUpperCase() + color.slice(1)}</option>)}
+                </select>
+              </label>
             </div>
             <button type="button" className="icon-button" aria-label="Close music library" onClick={() => setIsOpen(false)}><X size={18} /></button>
           </div>
@@ -836,106 +1107,104 @@ export default function MusicPlayer() {
             {message && <p className="player-message" title={message}>{message}</p>}
           </div>
           <div className={`playlist-panel playlist-panel-${activeLibraryTab}`} key={activeLibraryTab}>
-            {activeLibraryTab === 'playlist' && (
+            {activeLibraryTab === 'share' && (
               <>
-                <p className="panel-description">Choose a track to play. Your music stays on this device unless you share it.</p>
-                <div className="track-list">
-                  {tracks.length ? tracks.map((track, index) => (
-                    <div className={`track-row ${track.id === activeTrack?.id ? 'selected' : ''}`} key={track.id}>
-                      <button type="button" className="track-select" onClick={() => selectTrack(index, Boolean(audio.current && !audio.current.paused))} aria-current={track.id === activeTrack?.id ? 'true' : undefined}>
-                        <span className="track-art"><Music2 size={16} /></span>
-                        <span className="track-label"><strong>{track.title}</strong><small>{track.artist} · {track.kind === 'public' ? 'Public playlist' : track.kind === 'shared' ? 'Shared music room' : syncPairing ? 'Shared music room' : 'Private to this device'}</small></span>
-                      </button>
-                      {track.kind !== 'public' && <button type="button" className="icon-button remove-track" aria-label={`Remove ${track.title}`} onClick={() => void deleteTrack(track)}><Trash2 size={15} /></button>}
-                    </div>
-                  )) : <p className="empty-library">No tracks yet. Add music you have permission to use.</p>}
+          <p className="privacy-note">Tracks stay local until paired.</p>
+          <div className="music-sync-settings">
+            <h3>Sync music across clients</h3>
+            {syncUploadStatus === 'uploading' && <p className="privacy-note" role="status">Uploading imported audio to the shared room. Keep this site open.</p>}
+            {syncUploadStatus === 'ready' && <p className="privacy-note" role="status">Imported audio is uploaded and ready to play on other connected sites.</p>}
+            <p>{!isMusicSyncConfigured()
+              ? 'The shared relay must be deployed and configured before sync can connect.'
+              : syncPairing
+                ? `Private pairing · ${syncConnectionStatus}`
+                : 'Pair the sites on this device using the same private code.'}</p>
+            {pendingPairing ? (
+              <div className="pairing-confirmation" role="group" aria-labelledby="sync-confirm-title">
+                <h4 id="sync-confirm-title">Confirm pairing</h4>
+                <p className="privacy-note">Anyone with this code can listen to or remove shared tracks.</p>
+                <div className="sync-actions">
+                  <button type="button" className="secondary-button" onClick={() => setPendingPairing(null)}>Cancel</button>
+                  <button type="button" className="secondary-button" onClick={confirmSyncPairing}>Confirm &amp; connect</button>
+                </div>
+                <output className="pairing-code-display" aria-label="Pairing code to share">{getMusicSyncCode(pendingPairing)}</output>
+              </div>
+            ) : syncPairing ? (
+              <>
+                <div className="sync-actions">
+                  <button type="button" className="secondary-button" onClick={() => void copyText(getMusicSyncCode(syncPairing))}>Copy this device code</button>
+                  <button type="button" className="secondary-button" onClick={createDevicePairing}>Create another device code</button>
+                  <button type="button" className="secondary-button" onClick={disconnectSync}>Disconnect sync</button>
+                </div>
+                <output className="pairing-code-display" aria-label="This device pairing code">{getMusicSyncCode(syncPairing)}</output>
+                {additionalDeviceCode && (
+                  <div className="sync-device-code">
+                    <output className="pairing-code-display" aria-label="New device pairing code">{additionalDeviceCode}</output>
+                    <button type="button" className="secondary-button" onClick={() => void copyText(additionalDeviceCode)}>Copy new device code</button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <input className="sync-code-input" aria-label="Private music pairing code" value={syncCodeInput} onChange={(event) => setSyncCodeInput(event.currentTarget.value)} placeholder="Paste pairing code" />
+                <div className="sync-actions">
+                  <button type="button" className="secondary-button" onClick={generateSyncPairing}>Create a private code</button>
+                  <button type="button" className="secondary-button" onClick={() => saveSyncPairing(syncCodeInput)}>Connect this site</button>
                 </div>
               </>
             )}
-            {activeLibraryTab === 'add' && (
-              <div className="add-music-panel">
-                <button type="button" className="secondary-button" onClick={() => void openAudioPicker()}><Upload size={15} /> Add audio files</button>
-                <input ref={fileInput} className="visually-hidden" type="file" accept="audio/*" multiple onChange={(event) => void addFiles(event.currentTarget.files)} />
-                <p className="storage-note">Audio files save on this device. Pairing uploads imported audio to the shared room.</p>
-                <form className="url-form" onSubmit={addUrl}>
-                  <label htmlFor="track-title">Save an audio URL to this device</label>
-                  <input id="track-title" value={urlTitle} onChange={(event) => setUrlTitle(event.target.value)} placeholder="Track title (optional)" />
-                  <div className="url-entry">
-                    <input aria-label="Audio URL" type="url" required value={urlValue} onChange={(event) => setUrlValue(event.target.value)} placeholder="https://example.com/song.mp3" />
-                    <button type="submit" className="icon-button" aria-label="Add audio URL"><Plus size={18} /></button>
-                  </div>
-                </form>
-              </div>
+          </div>
+              </>
             )}
-            {activeLibraryTab === 'share' && (
-              <div className="music-sync-settings">
-                <h3>Share music across clients</h3>
-                {syncUploadStatus === 'uploading' && <p className="sync-status" role="status">Uploading imported audio. Keep this site open.</p>}
-                {syncUploadStatus === 'ready' && <p className="sync-status" role="status">Shared audio is ready on connected sites.</p>}
-                <p>{!isMusicSyncConfigured()
-                  ? 'Shared music is not configured on this site.'
-                  : syncPairing
-                    ? `Room connected · ${syncConnectionStatus}`
-                    : 'Create a room or enter a code to join an existing room.'}</p>
-                {pendingPairing ? (
-                  <div className="pairing-confirmation" role="group" aria-labelledby="sync-confirm-title">
-                    <h4 id="sync-confirm-title">Confirm room connection</h4>
-                    <p className="privacy-note">Anyone with this code can listen to or remove shared tracks.</p>
-                    <div className="sync-actions">
-                      <button type="button" className="secondary-button" onClick={() => setPendingPairing(null)}>Cancel</button>
-                      <button type="button" className="secondary-button" onClick={confirmSyncPairing}>Confirm &amp; connect</button>
-                    </div>
-                    <output className="pairing-code-display" aria-label="Pairing code to share">{`${pendingPairing.roomId}.${pendingPairing.deviceId}`}</output>
-                  </div>
-                ) : syncPairing ? (
-                  <>
-                    <div className="sync-actions">
-                      <button type="button" className="secondary-button" onClick={() => void copyMusicSyncCode()}>Copy pairing code</button>
-                      <button type="button" className="secondary-button" onClick={disconnectMusicSync}>Disconnect room</button>
-                    </div>
-                    <output className="pairing-code-display" aria-label="Private pairing code">{`${syncPairing.roomId}.${syncPairing.deviceId}`}</output>
-                  </>
-                ) : (
-                  <>
-                    <label className="visually-hidden" htmlFor="music-sync-code">Paste a private pairing code</label>
-                    <input
-                      id="music-sync-code"
-                      className="sync-code-input"
-                      value={syncCodeInput}
-                      onChange={(event) => setSyncCodeInput(event.currentTarget.value)}
-                      placeholder="Paste a room code"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <div className="sync-actions">
-                      <button type="button" className="secondary-button" disabled={!isMusicSyncConfigured()} onClick={createMusicRoom}>Create a room</button>
-                      <button type="button" className="secondary-button" disabled={!isMusicSyncConfigured() || !syncCodeInput.trim()} onClick={() => pairMusicSync(syncCodeInput)}>Join a room</button>
-                    </div>
-                  </>
-                )}
+            {activeLibraryTab === 'playlist' && (
+              <>
+                <p className="panel-description">Choose a track to play. Your music stays on this device unless you share it.</p>
+          <div className="track-list">
+            {tracks.length ? tracks.map((track, index) => (
+              <div className={`track-row ${track.id === activeTrack?.id ? 'selected' : ''}`} key={track.id}>
+                <button type="button" className="track-select" onClick={() => selectTrack(index, Boolean(audio.current && !audio.current.paused))} aria-current={track.id === activeTrack?.id ? 'true' : undefined}>
+                  <span className="track-art"><Music2 size={16} /></span>
+                  <span className="track-label"><strong>{track.title}</strong><small>{track.artist} · {track.kind === 'public' ? 'Public playlist' : track.kind === 'shared' ? 'Shared music room' : syncPairing ? 'Shared music room' : 'Private to this device'}</small></span>
+                </button>
+                {track.kind !== 'public' && <button type="button" className="icon-button remove-track" aria-label={`Remove ${track.title}`} onClick={() => void deleteTrack(track)}><Trash2 size={15} /></button>}
               </div>
+            )) : <p className="empty-library">No tracks yet. Add music you have permission to use.</p>}
+          </div>
+              </>
+            )}
+            {activeLibraryTab === 'add' && (
+          <div className="add-music-panel">
+            <button type="button" className="secondary-button" onClick={() => void openAudioPicker()}><Upload size={15} /> Add audio files</button>
+            <input ref={fileInput} className="visually-hidden" type="file" accept="audio/*" multiple onChange={(event) => void addFiles(event.currentTarget.files)} />
+            <p className="storage-note">Imported files use this browser's File System (OPFS) or IndexedDB. Pairing uploads these audio files to the shared room; the relay stores audio in MongoDB GridFS.</p>
+            <form className="url-form" onSubmit={addUrl}>
+              <label htmlFor="track-title">Save an audio URL to this device</label>
+              <input id="track-title" value={urlTitle} onChange={(event) => setUrlTitle(event.target.value)} placeholder="Track title (optional)" />
+              <div className="url-entry">
+                <input aria-label="Audio URL" type="url" required value={urlValue} onChange={(event) => setUrlValue(event.target.value)} placeholder="https://example.com/song.mp3" />
+                <button type="submit" className="icon-button" aria-label="Add audio URL"><Plus size={18} /></button>
+              </div>
+            </form>
+          </div>
             )}
           </div>
         </section>
       )}
       <button type="button" className="now-playing" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label="Open music library">
-        <span className="record-icon"><Disc3 size={19} /></span>
-        <span className="now-playing-text"><strong>{activeTrack?.title ?? 'Your music'}</strong><small>{activeTrack?.artist ?? (isReady ? 'Add your first track' : 'Loading library…')}</small></span>
+        <span className="record-icon"><img className={`record-logo${isPlaying ? ' record-logo-playing' : ''}`} src={`/icons/LOGOO-outline-avatar-micro-${recordLogoColor}.png`} alt="" aria-hidden="true" /></span>
+        <span className={`now-playing-text${isPlaying ? ' now-playing-text-playing' : ''}`}><strong>{activeTrack?.title ?? 'Your music'}</strong><small>{activeTrack?.artist ?? (isReady ? 'Add your first track' : 'Loading library…')}</small></span>
       </button>
       <div className="player-controls">
         <button type="button" className="player-icon" aria-label="Previous track" title="Previous track" disabled={tracks.length < 2} onClick={() => selectTrack((activeIndex - 1 + tracks.length) % tracks.length, Boolean(audio.current && !audio.current.paused))}><SkipBack size={16} /></button>
-        <button type="button" className="play-button" aria-label={isPlaying ? 'Pause music' : needsResume ? 'Resume music' : 'Play music'} title={isPlaying ? 'Pause' : needsResume ? 'Resume' : 'Play'} disabled={!activeTrack} onClick={() => {
-          if (isPlaying) {
-            togglePlayback();
-          } else {
-            void play(true);
-          }
-        }}>{isPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}</button>
+        <button type="button" className="play-button" aria-label={isPlaying ? 'Pause music' : needsResume ? 'Resume music' : 'Play music'} title={isPlaying ? 'Pause' : needsResume ? 'Resume' : 'Play'} disabled={!activeTrack} onClick={togglePlayback}>{isPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}</button>
+        <button type="button" className="player-icon" aria-label="Stop music" title="Stop" disabled={!activeTrack} onClick={stopPlayback}><Square size={14} fill="currentColor" /></button>
         <button type="button" className="player-icon" aria-label="Next track" title="Next track" disabled={tracks.length < 2} onClick={() => selectNextTrack(Boolean(audio.current && !audio.current.paused))}><SkipForward size={16} /></button>
         <button type="button" className="player-icon shuffle-toggle" aria-label="Shuffle tracks" title="Shuffle tracks" aria-pressed={isShuffleEnabled} disabled={tracks.length < 2} onClick={() => setIsShuffleEnabled((enabled) => !enabled)}><Shuffle size={16} /></button>
       </div>
-      <label className="volume-control">
-        <Volume2 size={16} aria-hidden="true" />
+      <div className="volume-control">
+        <button type="button" className="player-icon" aria-label={isMuted ? 'Unmute all paired players' : 'Mute all paired players'} title={isMuted ? 'Unmute all paired players' : 'Mute all paired players'} onClick={toggleMute}>
+          {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+        </button>
         <input
           type="range"
           min="0"
@@ -950,11 +1219,12 @@ export default function MusicPlayer() {
             if (audio.current) audio.current.volume = Math.min(nextPercent, 100) / 100;
             if (nextPercent > 100 && enhancementSupported && useNativePlayback) switchToEnhancedPlayback();
             else if (nextPercent > 100 && audioProcessingEnabled) enableAudioEnhancement(1 + boost * 9, boost * 18);
-            else if (audioEnhancer.current) enableAudioEnhancement(1, 0);
+            else if (audioPower.current) enableAudioEnhancement(1, 0);
+            if (syncConnection.current) sendSyncCommand({ type: 'volume', value: nextPercent });
           }}
         />
         <output>{Math.min(volumePercent, enhancementSupported ? 200 : 100)}%</output>
-      </label>
+      </div>
       <div className="player-progress" aria-label="Track progress">
         <span style={{ width: `${progress * 100}%` }} />
       </div>
