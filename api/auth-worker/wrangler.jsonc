@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "simoouahbi-eco-auth",
+  "name": "khadija-eco-auth",
   "main": "./index.mjs",
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
@@ -10,16 +10,17 @@
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "simoouahbi-eco-auth",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_name": "khadija-eco-auth",
+      "database_id": "8359e850-ec6d-4e83-893c-d2c03e28a587",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    "FRONTEND_URL": "https://simoouahbighalinoa.github.io",
+    "FRONTEND_URL": "https://khadijachahmoud.github.io",
+    "FRONTEND_URLS": "https://khadijachahmoud.github.io,https://khadijadaughter.github.io,https://khadijason.github.io",
     "FRONTEND_PATHS": "/protectedUSERS_root_path_secure/,/0661619230.github.io/protectedUSERS_root_path_secure/",
-    "ALLOWED_ORIGINS": "https://simoouahbighalinoa.github.io,http://localhost:5173,http://127.0.0.1:5173",
-    "GITHUB_CLIENT_ID": "REPLACE_WITH_GITHUB_OAUTH_CLIENT_ID",
-    "GITHUB_CALLBACK_URL": "https://REPLACE_WITH_WORKER_HOST/auth/github/callback"
+    "ALLOWED_ORIGINS": "https://khadijachahmoud.github.io,https://khadijadaughter.github.io,https://khadijason.github.io",
+    "GITHUB_CLIENT_ID": "Ov23liPsOuZdidpt7Tgn",
+    "GITHUB_CALLBACK_URL": "https://khadija-eco-auth.khadijachahmoud.workers.dev/auth/github/callback"
   }
 }
