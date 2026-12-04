@@ -41,7 +41,7 @@ Production sign-in uses secure cross-site cookies when the frontend and API are 
 
 ## Free Cloudflare Workers + D1 option
 
-The separate `api/auth-worker` implementation provides GitHub sign-in, sessions, health, and profile-click endpoints using Cloudflare Workers and D1. It does not replace or alter the music-sync Worker configured by the repository's root `wrangler.jsonc`; deploy it with its own config. This Worker can serve both Pages URLs because they share the `simoouahbighalinoa.github.io` origin.
+The separate `api/auth-worker` implementation provides GitHub sign-in, sessions, health, and profile-click endpoints using Cloudflare Workers and D1. It does not replace or alter the music-sync Worker configured by the repository's root `wrangler.jsonc`; deploy it with its own config. This Worker accepts the parent, daughter, and son Pages origins and returns OAuth to the site that started sign-in. The parent site permits only `KhadijaChahmoud`; both child sites permit `KhadijaDaughter`, `KhadijaSon`, and `KhadijaChahmoud`.
 
 The D1 database starts empty. Existing user and click records in MongoDB or PostgreSQL are not copied automatically. Sessions are stored as SHA-256 token hashes; GitHub access tokens are used only for the profile request and are not persisted.
 
@@ -68,7 +68,7 @@ The D1 database starts empty. Existing user and click records in MongoDB or Post
 
    Never put the GitHub client secret, cookies, or database credentials in the frontend or Git repository.
 
-4. In **both** GitHub repositories, add the Worker origin (for example `https://simoouahbi-eco-auth.<account-subdomain>.workers.dev`) as the Actions repository variable `VITE_API_BASE_URL`, then rerun the GitHub Pages deployment workflow. This is a public API URL, not a secret.
+4. In each family GitHub repository, add the Worker origin (for example `https://simoouahbi-eco-auth.<account-subdomain>.workers.dev`) as the Actions repository variable `VITE_API_BASE_URL`, then rerun the GitHub Pages deployment workflow. This is a public API URL, not a secret.
 
 The Worker uses `SameSite=None; Secure` for the API-host session cookie so credentialed requests from GitHub Pages can send it. Browser third-party-cookie blocking can still prevent sign-in on `github.io`; the cookie belongs to the Worker host and is not expected to appear under the GitHub Pages host or in `document.cookie`. A custom frontend domain is needed for reliable same-site cookies if a browser blocks them.
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleRequest } from './index.mjs';
+import { handleRequest, isAllowedGitHubLogin } from './index.mjs';
 
 class FakeD1 {
   statements = [];
+  returnPath = null;
 
   prepare(query) {
     const statement = {
@@ -13,11 +14,12 @@ class FakeD1 {
       },
       run: async () => {
         this.statements.push({ query, values: statement.values ?? [] });
+        if (query.includes('INSERT INTO oauth_states')) this.returnPath = statement.values[1];
         return { success: true };
       },
       first: async () => {
         if (query.includes('SELECT return_path FROM oauth_states')) {
-          return { return_path: '/0661619230.github.io/protectedUSERS_root_path_secure/' };
+          return { return_path: this.returnPath };
         }
         if (query.includes('SELECT id FROM protected_users')) return { id: 'user-1' };
         if (query.includes('FROM protected_user_sessions s')) {
@@ -57,7 +59,7 @@ function makeEnv(overrides = {}) {
 test('OAuth start stores a hashed state and sets a host-only HttpOnly cookie', async () => {
   const env = makeEnv();
   const response = await handleRequest(
-    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=%2F0661619230.github.io%2FprotectedUSERS_root_path_secure%2F'),
+    new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=https%3A%2F%2Fkhadijadaughter.github.io%2FprotectedUSERS_root_path_secure%2F'),
     env,
   );
   const location = new URL(response.headers.get('Location'));
@@ -68,7 +70,7 @@ test('OAuth start stores a hashed state and sets a host-only HttpOnly cookie', a
   assert.equal(location.origin, 'https://github.com');
   assert.equal(location.pathname, '/login/oauth/authorize');
   assert.equal(location.searchParams.get('client_id'), 'test-client-id');
-  assert.equal(insert.values[1], '/0661619230.github.io/protectedUSERS_root_path_secure/');
+  assert.equal(insert.values[1], 'https://khadijadaughter.github.io/protectedUSERS_root_path_secure/');
   assert.match(insert.values[0], /^[a-f0-9]{64}$/);
   assert.match(cookie, /^eco_github_oauth_state=[A-Za-z0-9_-]+;/);
   assert.match(cookie, /HttpOnly/);
@@ -78,7 +80,7 @@ test('OAuth start stores a hashed state and sets a host-only HttpOnly cookie', a
   assert.doesNotMatch(cookie, /Domain=/i);
 });
 
-test('OAuth start rejects an external return URL and falls back to a known Pages path', async () => {
+test('OAuth start rejects an external return URL and falls back to the configured site', async () => {
   const env = makeEnv();
   await handleRequest(
     new Request('https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=https%3A%2F%2Fevil.example'),
@@ -86,14 +88,30 @@ test('OAuth start rejects an external return URL and falls back to a known Pages
   );
   const insert = env.AUTH_DB.statements.find(({ query }) => query.includes('INSERT INTO oauth_states'));
 
-  assert.equal(insert.values[1], '/protectedUSERS_root_path_secure/');
+  assert.equal(insert.values[1], 'https://simoouahbighalinoa.github.io/protectedUSERS_root_path_secure/');
 });
 
-test('API preflight allows only the configured frontend origin and credentials', async () => {
+test('the parent accepts only the parent account and both child sites accept all family accounts', () => {
+  const daughterPage = 'https://khadijadaughter.github.io/protectedUSERS_root_path_secure/';
+  const sonPage = 'https://khadijason.github.io/protectedUSERS_root_path_secure/';
+  const parentPage = 'https://khadijachahmoud.github.io/protectedUSERS_root_path_secure/';
+
+  assert.equal(isAllowedGitHubLogin('KhadijaDaughter', daughterPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaSon', daughterPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaChahmoud', daughterPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaSon', sonPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaDaughter', sonPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaChahmoud', sonPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaChahmoud', parentPage), true);
+  assert.equal(isAllowedGitHubLogin('KhadijaDaughter', parentPage), false);
+  assert.equal(isAllowedGitHubLogin('KhadijaSon', parentPage), false);
+});
+
+test('API preflight allows family site origins and rejects untrusted origins', async () => {
   const env = makeEnv();
   const allowed = await handleRequest(new Request('https://auth.example.workers.dev/api/auth/me', {
     method: 'OPTIONS',
-    headers: { Origin: 'https://simoouahbighalinoa.github.io' },
+    headers: { Origin: 'https://khadijadaughter.github.io' },
   }), env);
   const rejected = await handleRequest(new Request('https://auth.example.workers.dev/api/auth/me', {
     method: 'OPTIONS',
@@ -101,7 +119,7 @@ test('API preflight allows only the configured frontend origin and credentials',
   }), env);
 
   assert.equal(allowed.status, 204);
-  assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), 'https://simoouahbighalinoa.github.io');
+  assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), 'https://khadijadaughter.github.io');
   assert.equal(allowed.headers.get('Access-Control-Allow-Credentials'), 'true');
   assert.equal(rejected.status, 403);
   assert.equal(rejected.headers.get('Access-Control-Allow-Origin'), null);
@@ -184,4 +202,44 @@ test('OAuth callback creates a hashed session and returns to the originating Pag
     createdAt: '2026-01-01T00:00:00.000Z',
     lastLoginAt: '2026-01-02T00:00:00.000Z',
   });
+});
+
+test('OAuth callback lets a sibling sign into the son site and returns to that site', async (context) => {
+  const env = makeEnv();
+  const sonPage = 'https://khadijason.github.io/protectedUSERS_root_path_secure/';
+  const start = await handleRequest(new Request(
+    `https://simoouahbi-eco-auth.example.workers.dev/auth/github?return_to=${encodeURIComponent(sonPage)}`,
+  ), env);
+  const state = new URL(start.headers.get('Location')).searchParams.get('state');
+  assert.ok(state);
+
+  const originalFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = async (input) => {
+    if (String(input) === 'https://github.com/login/oauth/access_token') {
+      return Response.json({ access_token: 'temporary-test-access-token' });
+    }
+    return Response.json({
+      id: 12345,
+      login: 'KhadijaDaughter',
+      name: 'Khadija Daughter',
+      html_url: 'https://github.com/KhadijaDaughter',
+    });
+  };
+
+  const callback = await handleRequest(new Request(
+    `https://simoouahbi-eco-auth.example.workers.dev/auth/github/callback?code=one-time-code&state=${state}`,
+    { headers: { Cookie: `eco_github_oauth_state=${state}` } },
+  ), env);
+  const location = new URL(callback.headers.get('Location'));
+
+  assert.equal(callback.status, 302);
+  assert.equal(location.origin, 'https://khadijason.github.io');
+  assert.equal(location.pathname, '/protectedUSERS_root_path_secure/');
+  assert.equal(location.search, '');
+  assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_users')), true);
+  assert.equal(env.AUTH_DB.statements.some(({ query }) => query.includes('INSERT INTO protected_user_sessions')), true);
+  assert.match(callback.headers.get('Set-Cookie') ?? '', /eco_protected_user_session=/);
 });
