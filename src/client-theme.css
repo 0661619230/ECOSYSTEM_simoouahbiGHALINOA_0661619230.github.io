@@ -404,10 +404,6 @@
   .page-main > .hero-section .hero-heading-row h1 { width: 100%; text-align: center; }
 }
 
-@media (max-width: 929px) {
-  .footer-meta { justify-content: flex-end; }
-}
-
 @media (max-width: 928px) {
   .eco-footer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr; align-items: center; }
   .footer-license, .footer-github-link { display: none; }
