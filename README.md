@@ -163,8 +163,8 @@ The starter kit keeps one runnable example per language in a separate folder. Ea
 | 🦀 Rust | 12.5% | 0.8% | 1 | `.rs` | [Open](./starters/rust/README.md) |
 | 🐹 Go | 12.5% | 0.7% | 2 | `.go` | [Open](./starters/go/README.md) |
 | 🐍 Python | 12.5% | 1.7% | 4 | `.py` | [Open](./starters/python/README.md) |
-| 🔷 TypeScript | 12.5% | 50.9% | 29 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
-| ⚡ JavaScript | 12.5% | 19.4% | 8 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
+| 🔷 TypeScript | 12.5% | 51.1% | 29 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
+| ⚡ JavaScript | 12.5% | 19.2% | 8 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
 | 🗃️ SQL | 12.5% | 0.9% | 6 | `.sql` | [Open](./starters/sql/README.md) |
 | 🎨 CSS | 12.5% | 25.0% | 6 | `.css` | [Open](./starters/css/README.md) |
 | 🌐 HTML | 12.5% | 0.6% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
