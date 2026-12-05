@@ -160,13 +160,13 @@ The starter kit keeps one runnable example per language in a separate folder. Ea
 <!-- language-metrics:start -->
 | Language | Equal starter share | Measured source share | Files | File types | Starter |
 |----------|---------------------|-----------------------|-------|------------|---------|
-| 🦀 Rust | 12.5% | 0.9% | 1 | `.rs` | [Open](./starters/rust/README.md) |
-| 🐹 Go | 12.5% | 0.8% | 2 | `.go` | [Open](./starters/go/README.md) |
-| 🐍 Python | 12.5% | 1.9% | 4 | `.py` | [Open](./starters/python/README.md) |
-| 🔷 TypeScript | 12.5% | 48.9% | 28 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
-| ⚡ JavaScript | 12.5% | 21.1% | 8 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
-| 🗃️ SQL | 12.5% | 1.0% | 6 | `.sql` | [Open](./starters/sql/README.md) |
-| 🎨 CSS | 12.5% | 24.8% | 5 | `.css` | [Open](./starters/css/README.md) |
+| 🦀 Rust | 12.5% | 0.8% | 1 | `.rs` | [Open](./starters/rust/README.md) |
+| 🐹 Go | 12.5% | 0.7% | 2 | `.go` | [Open](./starters/go/README.md) |
+| 🐍 Python | 12.5% | 1.7% | 4 | `.py` | [Open](./starters/python/README.md) |
+| 🔷 TypeScript | 12.5% | 50.9% | 29 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
+| ⚡ JavaScript | 12.5% | 19.4% | 8 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
+| 🗃️ SQL | 12.5% | 0.9% | 6 | `.sql` | [Open](./starters/sql/README.md) |
+| 🎨 CSS | 12.5% | 25.0% | 6 | `.css` | [Open](./starters/css/README.md) |
 | 🌐 HTML | 12.5% | 0.6% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
 <!-- language-metrics:end -->
 

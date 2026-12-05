@@ -1,3 +1,4 @@
+import SocialFollowWidget from './components/SocialFollowWidget';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ECO_STORAGE_KEYS, readEcoCookie, setEcoCookie, writeSessionPreference } from './clientStorage';
 import {
@@ -166,6 +167,7 @@ function HomePage() {
           <h1>Hi, I’m <span>simoouahbiGHALINOA.</span><br />I build <span className="gradient-text">ECOSYSTEM</span></h1>
           <p className="hero-subtitle">A personal home for my work, my ecosystem, and the music I enjoy. Built with @eco and connected to the open source project.</p>
           <div className="hero-actions">
+            <SocialFollowWidget />
             <a className="primary-button" href={sitePath('about.html')}>Get to know me <ArrowUpRight size={16} /></a>
             <GitHubFollowButton />
             <a className="secondary-button" href="#listen"><AudioLines size={16} /> Listen with me</a>
