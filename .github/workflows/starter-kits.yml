@@ -50,8 +50,6 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
         with:
           toolchain: stable
-        with:
-          toolchain: stable
       - name: Generate and check language shares
         run: |
           npm run generate:language-metrics
