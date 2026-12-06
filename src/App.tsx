@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import MusicPlayer from './components/MusicPlayer';
+import { EcoPreferencesPanel } from '@eco/browser-preferences/react';
 import ContributionWeekEmbed from './components/ContributionWeekEmbed';
 import PwaInstallButton from './components/PwaInstallButton';
 import LanguageShowcase from './components/LanguageShowcase';
@@ -137,6 +138,7 @@ function EcoRightSidebar({
               <span>{theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}</span>
             </button>
           </section>
+          <EcoPreferencesPanel prefix="eco" />
           <section className="settings-section">
             <h3>Install this app</h3>
             <PwaInstallButton />
