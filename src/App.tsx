@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
+import SocialFollowWidget from './components/SocialFollowWidget';
 import { ECO_STORAGE_KEYS, readEcoCookie, setEcoCookie, writeSessionPreference } from './clientStorage';
 import {
   ArrowUpRight,
@@ -174,6 +175,7 @@ function HomePage() {
             <a className="secondary-button hero-cta" href={sitePath('about.html')}><Info size={16} /> About <ArrowUpRight size={15} /></a>
             <a className="secondary-button hero-cta" href={sitePath('music.html')}><AudioLines size={16} /> Music <ArrowUpRight size={15} /></a>
           </div>
+          <SocialFollowWidget />
           <p className="hero-caption">One ecosystem · built in public · powered by curiosity</p>
         </div>
       </section>
