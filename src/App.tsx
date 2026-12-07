@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import MusicPlayer from './components/MusicPlayer';
+import GitHubFollowButton from './components/GitHubFollowButton';
 import { EcoPreferencesPanel } from '@eco/browser-preferences/react';
 import ContributionWeekEmbed from './components/ContributionWeekEmbed';
 import PwaInstallButton from './components/PwaInstallButton';
